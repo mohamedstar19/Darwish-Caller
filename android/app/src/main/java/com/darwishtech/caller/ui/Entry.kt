@@ -123,7 +123,7 @@ fun SignIn(model: AppModel) {
                 }
                 Step.CODE -> {
                     Subhead("اكتب الكود اللي وصلك")
-                    testCode?.let { Note("الرسايل لسه مش شغالة. كود التجربة: $it") }
+                    Note(testCode?.let { "نسخة تجربة، والكود: $it" } ?: "بعتناه على واتساب الرقم ده.")
                     Field(
                         code, { code = it.filter(Char::isDigit).take(6) }, "كود من 6 أرقام", digits = true,
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),

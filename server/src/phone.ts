@@ -1,6 +1,6 @@
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/max';
 
-/** Countries that may register. A closed list also limits paid-SMS abuse. */
+/** Countries that may register. A closed list also limits abuse of the code service. */
 export const COUNTRIES = [
   'EG', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'JO', 'LB', 'IQ', 'PS', 'SY', 'YE', 'LY', 'TN', 'DZ', 'MA', 'SD', 'MR', 'SO', 'DJ', 'KM',
 ] as const;

@@ -5,7 +5,9 @@ export interface Config {
   databaseUrl: string;
   phonePepper: string;
   namesKey: Buffer;
-  smsProvider: string;
+  otpProvider: 'test' | 'whatsapp';
+  otpUrl: string;
+  otpApiKey: string;
   trustProxy: number;
   rateLimits: boolean;
 }
@@ -21,9 +23,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (namesKey.length !== 32) throw new Error('NAMES_KEY must be 32 bytes, base64 encoded.');
   const phonePepper = need('PHONE_PEPPER');
   if (phonePepper.length < 32) throw new Error('PHONE_PEPPER must be at least 32 characters.');
-  const smsProvider = env.SMS_PROVIDER ?? 'console';
-  if (production && smsProvider === 'console') {
-    throw new Error('SMS_PROVIDER=console returns login codes in the response, so it cannot run in production.');
+  const otpProvider = env.OTP_PROVIDER ?? 'test';
+  if (otpProvider !== 'test' && otpProvider !== 'whatsapp') throw new Error('OTP_PROVIDER must be test or whatsapp.');
+  if (production && otpProvider === 'test') {
+    throw new Error('OTP_PROVIDER=test returns login codes in the response, so it cannot run in production.');
   }
   return {
     production,
@@ -32,7 +35,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: need('DATABASE_URL'),
     phonePepper,
     namesKey,
-    smsProvider,
+    otpProvider,
+    otpUrl: otpProvider === 'whatsapp' ? need('OTP_URL') : '',
+    otpApiKey: otpProvider === 'whatsapp' ? need('OTP_API_KEY') : '',
     trustProxy: Number(env.TRUST_PROXY ?? 0),
     rateLimits: true,
   };

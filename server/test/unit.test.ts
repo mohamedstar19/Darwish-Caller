@@ -37,6 +37,6 @@ test('encryption round-trips and rejects tampering', () => {
 
 test('production refuses the sender that reveals codes', () => {
   const env = { DATABASE_URL: 'x', PHONE_PEPPER: 'p'.repeat(40), NAMES_KEY: Buffer.alloc(32).toString('base64') };
-  assert.throws(() => loadConfig({ ...env, NODE_ENV: 'production' }), /SMS_PROVIDER/);
+  assert.throws(() => loadConfig({ ...env, NODE_ENV: 'production' }), /OTP_PROVIDER/);
   assert.equal(loadConfig(env).production, false);
 });

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { CodeService } from '../codes.ts';
 import type { Config } from '../config.ts';
 import { decrypt, encrypt, hashToken, keyedHash, newToken } from '../crypto.ts';
 import { transaction, type Db, type Tx } from '../db.ts';
@@ -6,7 +7,6 @@ import { ApiError } from '../errors.ts';
 import { cleanName, groupNames } from '../names.ts';
 import { Otp } from '../otp.ts';
 import { canRegister, parsePhone, type Phone } from '../phone.ts';
-import type { SmsSender } from '../sms.ts';
 
 interface User {
   id: string; phone: string; phone_hash: Buffer; country: string; display_name: string | null;
@@ -26,8 +26,8 @@ const body = (required: string[], properties: Record<string, object>) => ({
   body: { type: 'object', required, properties, additionalProperties: false },
 });
 
-export async function appRoutes(app: FastifyInstance, { db, config, sms }: { db: Db; config: Config; sms: SmsSender }) {
-  const otp = new Otp(db, config, sms);
+export async function appRoutes(app: FastifyInstance, { db, config, codes }: { db: Db; config: Config; codes: CodeService | null }) {
+  const otp = new Otp(db, config, codes);
   const phoneHash = (e164: string) => keyedHash(config.phonePepper, 'phone', e164);
 
   const readPhone = (input: string, country?: string): Phone => {
@@ -61,10 +61,10 @@ export async function appRoutes(app: FastifyInstance, { db, config, sms }: { db:
   const phoneBody = { phone: str(30), country: { type: 'string', pattern: '^[A-Z]{2}$' } };
   type PhoneBody = { phone: string; country?: string };
   const codeBody = { ...phoneBody, code: { type: 'string', pattern: '^\\d{6}$' } };
-  const smsLimit = { rateLimit: { max: 10, timeWindow: '1 hour' } };
+  const codeLimit = { rateLimit: { max: 10, timeWindow: '1 hour' } };
   const verifyLimit = { rateLimit: { max: 30, timeWindow: '1 hour' } };
 
-  app.post<{ Body: PhoneBody }>('/auth/start', { schema: body(['phone'], phoneBody), config: smsLimit }, async (request) => {
+  app.post<{ Body: PhoneBody }>('/auth/start', { schema: body(['phone'], phoneBody), config: codeLimit }, async (request) => {
     const phone = readPhone(request.body.phone, request.body.country);
     if (!canRegister(phone)) throw new ApiError(400, 'country_unsupported', 'التطبيق لسه مش متاح في البلد دي.');
     return { sent: true, devCode: await otp.send(phone.e164, phoneHash(phone.e164), 'login') };
@@ -91,7 +91,7 @@ export async function appRoutes(app: FastifyInstance, { db, config, sms }: { db:
     return { token, isNew: user.created };
   });
 
-  app.post<{ Body: PhoneBody }>('/optout/start', { schema: body(['phone'], phoneBody), config: smsLimit }, async (request) => {
+  app.post<{ Body: PhoneBody }>('/optout/start', { schema: body(['phone'], phoneBody), config: codeLimit }, async (request) => {
     const phone = readPhone(request.body.phone, request.body.country);
     if (!canRegister(phone)) throw new ApiError(400, 'country_unsupported', 'التطبيق لسه مش متاح في البلد دي.');
     return { sent: true, devCode: await otp.send(phone.e164, phoneHash(phone.e164), 'optout') };

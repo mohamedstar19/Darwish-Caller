@@ -4,16 +4,16 @@ import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import serveStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import type { CodeService } from './codes.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { ApiError } from './errors.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { appRoutes } from './routes/app.ts';
-import type { SmsSender } from './sms.ts';
 
 const DASHBOARD = fileURLToPath(new URL('../admin/dist/', import.meta.url));
 
-export async function buildServer({ db, config, sms, logger = false }: { db: Db; config: Config; sms: SmsSender; logger?: boolean }): Promise<FastifyInstance> {
+export async function buildServer({ db, config, codes, logger = false }: { db: Db; config: Config; codes: CodeService | null; logger?: boolean }): Promise<FastifyInstance> {
   const app = Fastify({
     trustProxy: (_address: string, hop: number) => hop < config.trustProxy,
     // URLs can hold phone numbers, so only the route pattern is logged.
@@ -44,7 +44,7 @@ export async function buildServer({ db, config, sms, logger = false }: { db: Db;
     await db.query('SELECT 1');
     return { ok: true };
   });
-  await app.register(appRoutes, { prefix: '/v1', db, config, sms });
+  await app.register(appRoutes, { prefix: '/v1', db, config, codes });
   await app.register(adminRoutes, { prefix: '/admin/api', db, config });
   if (existsSync(DASHBOARD)) {
     await app.register(serveStatic, { root: DASHBOARD, prefix: '/admin/' });

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,6 +8,9 @@ plugins {
 
 // Server address, for example -PapiUrl=https://api.example.com. Without it the app is a demo that never uses the network.
 val apiUrl = providers.gradleProperty("apiUrl").getOrElse("")
+
+// The signing key stays outside the repository. keystore.properties holds storeFile, storePassword, keyAlias and keyPassword.
+val signing = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file -> Properties().apply { file.inputStream().use(::load) } }
 
 android {
     namespace = "com.darwishtech.caller"
@@ -19,8 +24,17 @@ android {
         versionName = "0.1.0"
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
     }
+    signingConfigs {
+        if (signing != null) create("release") {
+            storeFile = rootProject.file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

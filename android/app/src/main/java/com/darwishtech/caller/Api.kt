@@ -59,7 +59,7 @@ data class PhoneName(val phone: String, val name: String)
 class ApiException(val status: Int, message: String) : Exception(message)
 
 interface Api {
-    /** Returns the code itself only while the server uses its test SMS sender. */
+    /** Returns the code itself only while the server is in test mode. */
     suspend fun sendCode(phone: String, country: String): String?
     /** Returns the session token. */
     suspend fun verify(phone: String, country: String, code: String): String

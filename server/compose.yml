@@ -1,0 +1,71 @@
+name: darwish-caller
+
+services:
+  app:
+    image: darwish-caller:latest # Built by deploy.sh
+    pull_policy: never
+    restart: unless-stopped
+    # On the host's own network, to reach the WhatsApp OTP service on 127.0.0.1. The app itself listens on
+    # 127.0.0.1 only, and the outside world arrives through Cloudflare Tunnel.
+    network_mode: host
+    env_file: .env
+    environment:
+      HOST: 127.0.0.1
+      DATABASE_URL: postgres://caller@localhost/caller?host=/var/run/postgresql
+    volumes:
+      - db_socket:/var/run/postgresql
+    depends_on:
+      db: { condition: service_healthy }
+    mem_limit: 512m
+    logging: &logs
+      options: { max-size: 10m, max-file: "3" }
+
+  # Reached through a socket shared by these containers, so it has no network port at all.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    network_mode: none
+    environment:
+      POSTGRES_USER: caller
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: caller
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - db_socket:/var/run/postgresql
+    healthcheck:
+      # The first start runs a temporary server, so wait for the database itself.
+      test: ["CMD-SHELL", "psql -U caller -d caller -c 'SELECT 1'"]
+      interval: 5s
+    mem_limit: 512m
+    logging: *logs
+
+  # A dump every day, named by the day of the month, so each one replaces last month's.
+  # BACKUP_DIR may point to another disk.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    network_mode: none
+    volumes:
+      - db_socket:/var/run/postgresql
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      db: { condition: service_healthy }
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        while true; do
+          file=/backups/caller-day-$$(date +%d).dump
+          if pg_dump -U caller -Fc caller > $$file.part; then
+            mv $$file.part $$file
+          else
+            echo "backup failed" >&2
+          fi
+          sleep 86400
+        done
+    logging: *logs
+
+volumes:
+  db_data:
+  db_socket:
