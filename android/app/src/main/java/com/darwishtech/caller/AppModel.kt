@@ -1,0 +1,184 @@
+package com.darwishtech.caller
+
+import android.app.Application
+import android.app.role.RoleManager
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class Tab { HOME, NAMES, CARD, PRIVACY }
+
+/** Changes whenever the sharing text shown to the user changes, so each consent can be tied to its wording. */
+const val CONSENT_VERSION = "2026-12"
+
+class AppModel(application: Application) : AndroidViewModel(application) {
+    val app = application as CallerApp
+    private val store = app.store
+
+    var signedIn by mutableStateOf(store.token != null); private set
+    var setupDone by mutableStateOf(store.setupDone); private set
+    var me by mutableStateOf<Me?>(null); private set
+    var busy by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null)
+
+    var tab by mutableStateOf(Tab.HOME)
+    var openNumber by mutableStateOf<String?>(null)
+
+    var canScreen by mutableStateOf(false); private set
+    var canOverlay by mutableStateOf(false); private set
+    val callerIdReady get() = canScreen && canOverlay
+
+    var calls by mutableStateOf<List<SeenCall>>(emptyList()); private set
+    var contacts by mutableStateOf<List<PhoneName>>(emptyList()); private set
+    var myNames by mutableStateOf<MyNames?>(null); private set
+    var blocked by mutableStateOf(store.blocked); private set
+    var job by mutableStateOf(store.job); private set
+
+    val country get() = me?.country ?: store.country
+
+    /** Something the user asked for. Buttons wait until it is done. */
+    private fun work(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            busy = true
+            error = null
+            load(block)
+            busy = false
+        }
+    }
+
+    /** Fetching in the background. The screen stays usable meanwhile. */
+    private fun fetch(block: suspend () -> Unit) {
+        viewModelScope.launch { load(block) }
+    }
+
+    private suspend fun load(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: ApiException) {
+            if (e.status == 401 && signedIn) forget()
+            error = e.message
+        }
+    }
+
+    /** Called each time the app comes to the front: permissions and calls may have changed meanwhile. */
+    fun refresh() {
+        canScreen = app.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+        canOverlay = Settings.canDrawOverlays(app)
+        if (!signedIn) return
+        viewModelScope.launch {
+            calls = withContext(Dispatchers.IO) { store.calls() }
+            contacts = withContext(Dispatchers.IO) { app.contacts.all() }
+        }
+        fetch {
+            val fresh = app.api.me()
+            me = fresh
+            store.country = fresh.country
+            if (fresh.shareNames && System.currentTimeMillis() - store.namesUploadedAt > DAY_MS) uploadNames()
+        }
+    }
+
+    // ---- Sign in ----
+    fun sendCode(phone: String, country: String, onSent: (testCode: String?) -> Unit) = work {
+        onSent(app.api.sendCode(Phones.latinDigits(phone), country))
+    }
+
+    fun verify(phone: String, country: String, code: String) = work {
+        store.token = app.api.verify(Phones.latinDigits(phone), country, Phones.latinDigits(code))
+        store.country = country
+        signedIn = true
+        refresh()
+    }
+
+    fun finishSetup(name: String) = work {
+        me = app.api.update(name = name.trim())
+        store.setupDone = true
+        setupDone = true
+    }
+
+    private fun forget() {
+        store.clear()
+        signedIn = false
+        setupDone = false
+        me = null
+        calls = emptyList()
+        myNames = null
+        blocked = emptySet()
+        job = ""
+        openNumber = null
+        tab = Tab.HOME
+    }
+
+    fun signOut() = work {
+        app.api.logout()
+        forget()
+    }
+
+    fun deleteAccount() = work {
+        app.api.deleteAccount()
+        forget()
+    }
+
+    // ---- Profile and privacy ----
+    fun saveProfile(name: String, newJob: String) = work {
+        me = app.api.update(name = name.trim())
+        store.job = newJob.trim()
+        job = store.job
+    }
+
+    fun setShowName(on: Boolean) = work { me = app.api.update(showNameOnCall = on) }
+    fun setSearchable(on: Boolean) = work { me = app.api.update(searchable = on) }
+
+    /** Turning it on expects contacts permission to be granted already. */
+    fun setSharing(on: Boolean) = work {
+        app.api.setSharing(on, CONSENT_VERSION)
+        me = me?.copy(shareNames = on)
+        store.namesUploadedAt = 0
+        if (on) uploadNames()
+    }
+
+    private suspend fun uploadNames() {
+        // An empty list would wipe what is on the server, which is wrong when the permission was only taken away.
+        if (!app.contacts.allowed) return
+        contacts = withContext(Dispatchers.IO) { app.contacts.all() }
+        app.api.uploadNames(contacts.take(MAX_NAMES))
+        store.namesUploadedAt = System.currentTimeMillis()
+    }
+
+    fun export(write: (String) -> Unit) = work {
+        val text = app.api.export()
+        withContext(Dispatchers.IO) { write(text) }
+    }
+
+    // ---- Names and numbers ----
+    fun loadMyNames() = fetch { myNames = app.api.myNames() }
+
+    fun lookup(phone: String, onResult: (Caller) -> Unit) = fetch { onResult(app.api.lookup(phone, duringCall = false)) }
+
+    fun report(phone: String, complaint: Complaint, onDone: () -> Unit) = work { app.api.report(phone, complaint); onDone() }
+    fun withdrawReport(phone: String, onDone: () -> Unit) = work { app.api.withdrawReport(phone); onDone() }
+
+    fun setBlocked(phone: String, on: Boolean) {
+        val key = Phones.e164(phone, country) ?: phone
+        store.blocked = if (on) store.blocked + key else store.blocked - key
+        blocked = store.blocked
+    }
+
+    fun isBlocked(phone: String) = (Phones.e164(phone, country) ?: phone) in blocked
+
+    /** Sends the reason first, so it is waiting when the other phone rings. */
+    fun call(phone: String, reason: String, dial: () -> Unit) = work {
+        if (reason.isNotBlank()) app.api.sendCallReason(phone, reason.trim())
+        dial()
+    }
+
+    private companion object {
+        const val DAY_MS = 24 * 60 * 60 * 1000L
+        const val MAX_NAMES = 10_000
+    }
+}

@@ -1,0 +1,9 @@
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorAccent">@color/deep</item>
+    </style>
+    <color name="ground">#F1F7F6</color>
+    <color name="deep">#0A6B63</color>
+    <color name="faience">#6FDACB</color>
+</resources>

@@ -1,0 +1,51 @@
+package com.darwishtech.caller
+
+import kotlin.random.Random
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Runs the app's client against a real server. Skipped unless LIVE_API_URL names a development one. */
+@RunWith(RobolectricTestRunner::class)
+class LiveServerTest {
+    private val url: String? = System.getenv("LIVE_API_URL")
+
+    private class Person(url: String) {
+        val phone = "010" + Random.nextInt(10_000_000, 99_999_999)
+        var token: String? = null
+        val api = HttpApi(url) { token }
+        suspend fun join(name: String) = apply {
+            token = api.verify(phone, "EG", api.sendCode(phone, "EG")!!)
+            api.update(name = name)
+        }
+    }
+
+    @Test fun `two people see each other the way the app promises`() = runBlocking {
+        assumeNotNull(url)
+        val sara = Person(url!!).join("سارة")
+        val omar = Person(url).join("عمر")
+        val omarNumber = omar.api.me().phone
+
+        sara.api.setSharing(true, CONSENT_VERSION)
+        sara.api.uploadNames(listOf(PhoneName(omar.phone, "عمر الشغل")))
+        assertEquals(MyNames(1, listOf(NameGroup("عمر الشغل", 1))), omar.api.myNames())
+
+        omar.api.sendCallReason(sara.api.me().phone, "بخصوص الشقة")
+        assertEquals(Caller(Kind.PERSON, "عمر", "بخصوص الشقة"), sara.api.lookup(omarNumber, duringCall = true))
+
+        sara.api.report(omarNumber, Complaint.ADS)
+        sara.api.withdrawReport(omarNumber)
+        assertTrue(sara.api.export().contains("سارة"))
+
+        sara.api.setSharing(false, CONSENT_VERSION)
+        assertEquals(0, omar.api.myNames().total)
+
+        omar.api.deleteAccount()
+        assertEquals(Kind.UNKNOWN, sara.api.lookup(omarNumber, duringCall = true).kind)
+        sara.api.deleteAccount()
+    }
+}
