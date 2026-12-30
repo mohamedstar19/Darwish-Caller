@@ -1,0 +1,40 @@
+{
+  "name": "meen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-env.ts",
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "admin:create": "node --env-file-if-exists=.env scripts/create-admin.ts",
+    "seed:demo": "node --env-file-if-exists=.env scripts/seed-demo.ts",
+    "build": "vite build admin",
+    "typecheck": "tsc -p tsconfig.json && tsc -p admin/tsconfig.json",
+    "test": "node --test --test-concurrency=4 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "libphonenumber-js": "^1.13.19",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@fontsource/alexandria": "^6.0.2",
+    "@fontsource/ibm-plex-sans-arabic": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
