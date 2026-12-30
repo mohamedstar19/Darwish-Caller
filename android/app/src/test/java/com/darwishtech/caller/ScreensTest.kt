@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +45,7 @@ class ScreensTest {
     private val app get() = ui.activity.application as CallerApp
 
     @Before fun prepare() {
+        assumeTrue("These run on the demo, so build without -PapiUrl", app.demo)
         ShadowSettings.setCanDrawOverlays(true)
         app.store.clear() // Robolectric keeps files between the tests of one class.
     }
