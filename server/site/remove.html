@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#6fdacb">
+<title>امسح رقمك | %NAME%</title>
+<meta name="description" content="امسح رقمك من %NAME% من غير حساب.">
+<link rel="icon" href="/src/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/style.css">
+<script type="module" src="/src/remove.ts"></script>
+</head>
+<body>
+<header class="top plain">
+  <a class="brand" href="/">%NAME%</a>
+  <nav aria-label="الصفحات">
+    <a href="/privacy">الخصوصية</a>
+    <a href="/remove">امسح رقمك</a>
+  </nav>
+</header>
+<main class="page">
+  <h1>امسح رقمك</h1>
+  <p>هنمسح الأسماء اللي الناس شاركتها عن رقمك، وحسابك لو عندك حساب، ومش هنقبل أسماء جديدة عليه.</p>
+  <div class="panel">
+    <form id="ask">
+      <label for="country">البلد</label>
+      <select id="country" name="country">
+            <option value="EG">مصر ‎+20</option>
+            <option value="SA">السعودية ‎+966</option>
+            <option value="AE">الإمارات ‎+971</option>
+            <option value="KW">الكويت ‎+965</option>
+            <option value="QA">قطر ‎+974</option>
+            <option value="BH">البحرين ‎+973</option>
+            <option value="OM">عمان ‎+968</option>
+            <option value="JO">الأردن ‎+962</option>
+            <option value="LB">لبنان ‎+961</option>
+            <option value="IQ">العراق ‎+964</option>
+            <option value="PS">فلسطين ‎+970</option>
+            <option value="SY">سوريا ‎+963</option>
+            <option value="YE">اليمن ‎+967</option>
+            <option value="LY">ليبيا ‎+218</option>
+            <option value="TN">تونس ‎+216</option>
+            <option value="DZ">الجزائر ‎+213</option>
+            <option value="MA">المغرب ‎+212</option>
+            <option value="SD">السودان ‎+249</option>
+            <option value="MR">موريتانيا ‎+222</option>
+            <option value="SO">الصومال ‎+252</option>
+            <option value="DJ">جيبوتي ‎+253</option>
+            <option value="KM">جزر القمر ‎+269</option>
+      </select>
+      <label for="phone">رقم الموبايل</label>
+      <input id="phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required maxlength="30">
+      <button class="button">ابعت الكود على واتساب</button>
+    </form>
+    <form id="confirm" hidden>
+      <label for="code">الكود اللي وصلك على واتساب</label>
+      <input id="code" name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required maxlength="6">
+      <button class="button danger">امسح رقمي نهائيًا</button>
+      <button class="link" type="button" id="back">غيّر الرقم</button>
+    </form>
+    <div id="done" tabindex="-1" hidden>
+      <h2>رقمك اتمسح</h2>
+      <p>مش هيظهر عليه أسماء تاني، إلا لو سجّلت بيه في التطبيق بنفسك.</p>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </div>
+  <p class="small">البلاغات اللي على الرقم مش بتتمسح، عشان النصاب ما يهربش منها. <a href="/privacy">تفاصيل أكتر في صفحة الخصوصية</a></p>
+</main>
+<footer>
+  <a class="brand" href="/">%NAME%</a>
+  <nav aria-label="روابط">
+    <a href="/privacy">الخصوصية</a>
+    <a href="/remove">امسح رقمك</a>
+  </nav>
+</footer>
+</body>
+</html>

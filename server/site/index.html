@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#6fdacb">
+<title>%NAME% اعرف مين بيتصل، ومسجلينك إيه</title>
+<meta name="description" content="تطبيق أندرويد بيعرّفك مين صاحب الرقم الغريب وقت الرنة، والناس مسجلينك عندهم إيه.">
+<link rel="icon" href="/src/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/style.css">
+<script type="module" src="/src/home.ts"></script>
+</head>
+<body>
+<div class="hero">
+<header class="top">
+  <a class="brand" href="/">%NAME%</a>
+  <nav aria-label="الصفحات">
+    <a href="/privacy">الخصوصية</a>
+    <a href="/remove">امسح رقمك</a>
+  </nav>
+</header>
+<main class="hero-in">
+  <div class="pitch">
+    <h1>رقم غريب بيرن. مين؟</h1>
+    <p>التطبيق بيطلّع لك كارت فوق المكالمة، فيه اسم صاحب الرقم وهو عايز إيه، قبل ما ترد.</p>
+    %GET_APP%
+    <fieldset class="calls">
+      <legend>جرّب مكالمة:</legend>
+      <label><input type="radio" name="call" value="person" checked><span>شخص</span></label>
+      <label><input type="radio" name="call" value="business"><span>نشاط</span></label>
+      <label><input type="radio" name="call" value="scam"><span>نصاب</span></label>
+      <label><input type="radio" name="call" value="unknown"><span>مش معروف</span></label>
+    </fieldset>
+  </div>
+  <div class="phone">
+    <p class="ringing">مكالمة واردة</p>
+    <p class="number"><bdi dir="ltr" id="number">0100 ••• 4821</bdi></p>
+    <div class="card person" id="card" aria-live="polite">
+      <p class="badge">شخص متأكد من رقمه</p>
+      <p class="name">كريم عادل</p>
+      <p>مش مسجل عندك. هو اللي كاتب اسمه بنفسه.</p>
+      <div class="why"><span>سبب المكالمة</span><b>بخصوص الشقة اللي معروضة للإيجار</b></div>
+    </div>
+    <div class="answer" aria-hidden="true">
+      <span class="no"><svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg></span>
+      <span class="yes"><svg viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg></span>
+    </div>
+  </div>
+</main>
+</div>
+
+<section class="names">
+  <div>
+    <h2>وإنت، مسجلينك إيه؟</h2>
+    <p>كل واحد كاتب اسمك بطريقته. لما أصحابك يوافقوا على المشاركة، هتشوف الأسماء دي وعدد اللي كاتبين كل اسم. دوس على أي اسم في المثال:</p>
+    <p class="count" id="count" aria-live="polite"><b>14 مسجلينك كده</b> مش بنقول مين بالظبط، عشان محدش يتحرج.</p>
+  </div>
+  <div class="tags" id="tags">
+    <button type="button" aria-pressed="true" data-count="14">الباشمهندس أحمد</button>
+    <button type="button" aria-pressed="false" data-count="9">أحمد الشغل</button>
+    <button type="button" aria-pressed="false" data-count="4">أبو حميد</button>
+    <button type="button" aria-pressed="false" data-count="2">أحمد جارنا</button>
+    <button type="button" aria-pressed="false" data-count="1">حمادة</button>
+  </div>
+</section>
+
+<section class="more">
+  <h2>وكمان جوه التطبيق</h2>
+  <dl>
+    <div><dt>قول عايز إيه قبل ما تتصل</dt><dd>اكتب سبب المكالمة، واللي عنده التطبيق هيشوفه وموبايله بيرن.</dd></div>
+    <div><dt>بلاغات بتتراجع</dt><dd>الرقم مش بيظهر إنه نصب غير بعد مراجعة، عشان محدش يتظلم ببلاغ كيدي.</dd></div>
+    <div><dt>دوّر بالعربي أو بالإنجليزي</dt><dd>اكتب أحمد أو Ahmed، وهتلاقيه في الأسماء اللي على موبايلك.</dd></div>
+    <div><dt>كارت بياناتك</dt><dd>كود QR، اللي يصوّره بالكاميرا يقدر يسجلك على طول.</dd></div>
+  </dl>
+</section>
+
+<section class="promise">
+  <h2>الأسماء اللي عندك مش بتترفع غير لو وافقت</h2>
+  <div class="cols">
+    <p>التطبيق بيشتغل من غيرها. لو وافقت على المشاركة، أصحابك يشوفوا إنت كاتبهم إيه من غير ما يعرفوا إنه منك. ولو قفلتها، بتتمسح من عندنا.</p>
+    <p>ومش بنستخدم الأسماء دي عشان نعرّف الناس بالمتصل. اسم المتصل بييجي من صاحب الرقم نفسه، أو من نشاط راجعناه.</p>
+  </div>
+  <a href="/privacy">اقرا بنحتفظ بإيه بالظبط</a>
+</section>
+
+<section class="leave">
+  <h2>مش عايز تظهر خالص؟</h2>
+  <p>امسح رقمك من عندنا حتى لو عمرك ما نزّلت التطبيق. هنبعت لك كود على واتساب عشان نتأكد إن الرقم بتاعك.</p>
+  <a class="button" href="/remove">امسح رقمك</a>
+</section>
+<footer>
+  <a class="brand" href="/">%NAME%</a>
+  <nav aria-label="روابط">
+    <a href="/privacy">الخصوصية</a>
+    <a href="/remove">امسح رقمك</a>
+  </nav>
+</footer>
+</body>
+</html>

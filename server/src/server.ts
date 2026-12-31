@@ -12,6 +12,7 @@ import { adminRoutes } from './routes/admin.ts';
 import { appRoutes } from './routes/app.ts';
 
 const DASHBOARD = fileURLToPath(new URL('../admin/dist/', import.meta.url));
+const SITE = fileURLToPath(new URL('../site/dist/', import.meta.url));
 
 export async function buildServer({ db, config, codes, logger = false }: { db: Db; config: Config; codes: CodeService | null; logger?: boolean }): Promise<FastifyInstance> {
   const app = Fastify({
@@ -50,5 +51,7 @@ export async function buildServer({ db, config, codes, logger = false }: { db: D
     await app.register(serveStatic, { root: DASHBOARD, prefix: '/admin/' });
     app.get('/admin', (_request, reply) => reply.redirect('/admin/'));
   }
+  // The public pages, at /, /privacy and /remove.
+  if (existsSync(SITE)) await app.register(serveStatic, { root: SITE, extensions: ['html'], decorateReply: false });
   return app;
 }
