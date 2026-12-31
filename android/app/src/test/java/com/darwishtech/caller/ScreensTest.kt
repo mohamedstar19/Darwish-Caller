@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.content.IntentCompat
@@ -46,6 +48,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
@@ -145,6 +148,22 @@ class ScreensTest {
         tap("الخصوصية")
         waitFor("بياناتك تحت إيدك")
         shot("09-privacy")
+        // The upload is explained when turning it on, not all the time.
+        val upload = "بنرفع الأسماء والأرقام"
+        assertEquals(0, ui.onAllNodesWithText(upload, substring = true).fetchSemanticsNodes().size)
+        ui.onNodeWithContentDescription("مشاركة الأسماء اللي عندك").performScrollTo().performClick()
+        waitFor(upload)
+        assertFalse("nothing is shared before agreeing", runBlocking { app.api.me() }.shareNames)
+        ui.onAllNodes(isDialog()).onFirst().assertExists()
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        ShadowDialog.getLatestDialog().window!!.decorView.let { v -> save(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }, "09-privacy-consent") }
+        tap("مش دلوقتي")
+        ui.waitForIdle()
+        assertFalse(runBlocking { app.api.me() }.shareNames)
+        ui.onNodeWithContentDescription("مشاركة الأسماء اللي عندك").performClick()
+        shadowOf(app).grantPermissions(android.Manifest.permission.READ_CONTACTS)
+        tap("موافق")
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); runBlocking { app.api.me() }.shareNames }
         ui.onNodeWithText("امسح رقمي").performScrollTo().performClick()
         shot("10-privacy-end")
         tap("أيوه، امسح")

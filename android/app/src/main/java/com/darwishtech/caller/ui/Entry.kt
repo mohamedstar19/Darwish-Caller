@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -196,18 +197,33 @@ private fun PermissionRow(icon: String, title: String, note: String, done: Boole
     HorizontalDivider(color = Line)
 }
 
-/** The text here is the consent itself, so it says what leaves the phone. Update CONSENT_VERSION with it. */
+private const val SHARING = "أي حد مسجل عندك يقدر يشوف إنت كاتب اسمه إيه، من غير ما يعرف إنه منك. بتوافق مرة واحدة ومش هنسألك تاني."
+
+/** What people agree to, so it says what leaves the phone. Update CONSENT_VERSION with it. */
+private const val SHARING_CONSENT = "$SHARING عشان ده يشتغل، بنرفع الأسماء والأرقام اللي على موبايلك. لو قفلتها، بتتمسح من عندنا."
+
+/** With [short], the whole consent text shows only when turning it on. */
 @Composable
-fun SharingSwitch(model: AppModel) {
+fun SharingSwitch(model: AppModel, short: Boolean = false) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
     var refused by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         refused = !granted
         if (granted) model.setSharing(true)
     }
+    fun turnOn() = if (model.app.contacts.allowed) model.setSharing(true) else ask.launch(Manifest.permission.READ_CONTACTS)
     SettingRow(
         "مشاركة الأسماء اللي عندك",
-        "أي حد مسجل عندك يقدر يشوف إنت كاتب اسمه إيه، من غير ما يعرف إنه منك. بتوافق مرة واحدة ومش هنسألك تاني. عشان ده يشتغل، بنرفع الأسماء والأرقام اللي على موبايلك. لو قفلتها، بتتمسح من عندنا.",
+        if (short) SHARING else SHARING_CONSENT,
         model.me?.shareNames == true, enabled = !model.busy && model.me != null,
-    ) { on -> if (!on) model.setSharing(false) else if (model.app.contacts.allowed) model.setSharing(true) else ask.launch(Manifest.permission.READ_CONTACTS) }
+    ) { on -> if (!on) model.setSharing(false) else if (short) confirming = true else turnOn() }
+    if (confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text("تشارك الأسماء اللي عندك؟", fontFamily = Alexandria, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 32.sp) },
+        text = { Text(SHARING_CONSENT) },
+        confirmButton = { TextButton({ confirming = false; turnOn() }) { Text("موافق", color = Deep) } },
+        dismissButton = { TextButton({ confirming = false }) { Text("مش دلوقتي", color = Muted) } },
+        containerColor = Color.White, titleContentColor = Ink, textContentColor = Ink,
+    )
     if (refused) Note("محتاجين إذن الأسماء عشان نفعّلها. تقدر تسمح بيه من إعدادات الموبايل.", color = Red)
 }

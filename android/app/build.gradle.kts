@@ -20,8 +20,8 @@ android {
         applicationId = "com.darwishtech.caller"
         minSdk = 29 // The caller ID role starts at Android 10.
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.1"
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
     }
     signingConfigs {
