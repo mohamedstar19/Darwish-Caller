@@ -38,7 +38,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var contacts by mutableStateOf<List<PhoneName>>(emptyList()); private set
     var myNames by mutableStateOf<MyNames?>(null); private set
     var blocked by mutableStateOf(store.blocked); private set
-    var job by mutableStateOf(store.job); private set
+    var card by mutableStateOf(store.card); private set
+    var photo by mutableStateOf(store.photo); private set
 
     val country get() = me?.country ?: store.country
 
@@ -109,7 +110,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         calls = emptyList()
         myNames = null
         blocked = emptySet()
-        job = ""
+        card = Card()
+        photo = null
         openNumber = null
         tab = Tab.HOME
     }
@@ -125,10 +127,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Profile and privacy ----
-    fun saveProfile(name: String, newJob: String) = work {
-        me = app.api.update(name = name.trim())
-        store.job = newJob.trim()
-        job = store.job
+    /** The name lives on the server, so callers see it. The rest of the card stays on the phone. */
+    fun saveCard(name: String, newCard: Card, newPhoto: ByteArray?, onDone: () -> Unit) = work {
+        if (name.trim() != me?.name) me = app.api.update(name = name.trim())
+        store.card = newCard
+        card = newCard
+        store.photo = newPhoto
+        photo = newPhoto
+        onDone()
     }
 
     fun setShowName(on: Boolean) = work { me = app.api.update(showNameOnCall = on) }
