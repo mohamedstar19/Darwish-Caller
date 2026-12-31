@@ -130,13 +130,19 @@ fun Choice(text: String, selected: Boolean, modifier: Modifier = Modifier, accen
 @Composable
 fun Field(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, placeholder: String = "",
-    keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, digits: Boolean = false, leading: @Composable (() -> Unit)? = null,
+    keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, digits: Boolean = false, hintDigits: Boolean = digits, leading: @Composable (() -> Unit)? = null,
 ) = OutlinedTextField(
     value, onChange, modifier.fillMaxWidth(), label = { Text(label) },
-    placeholder = { Text(placeholder, color = Muted, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge.copy(textDirection = if (digits) TextDirection.Ltr else TextDirection.Rtl)) },
+    placeholder = { Text(placeholder, color = Muted, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge.copy(textDirection = if (hintDigits) TextDirection.Ltr else TextDirection.Rtl)) },
     leadingIcon = leading, singleLine = true, keyboardOptions = keyboard, keyboardActions = actions, shape = RoundedCornerShape(14.dp),
     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, textDirection = if (digits) TextDirection.Ltr else TextDirection.ContentOrRtl, textAlign = if (digits) TextAlign.Left else TextAlign.Start),
     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, unfocusedBorderColor = Line, focusedBorderColor = Deep, unfocusedLabelColor = Muted, focusedLabelColor = Deep),
+)
+
+@Composable
+fun Toggle(description: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Switch(
+    on, onChange, Modifier.semantics { contentDescription = description }, enabled = enabled,
+    colors = SwitchDefaults.colors(checkedTrackColor = Deep, uncheckedTrackColor = Color(0xFF7C9398), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color(0xFF7C9398)),
 )
 
 @Composable
@@ -146,7 +152,7 @@ fun SettingRow(title: String, note: String, on: Boolean, enabled: Boolean = true
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Note(note)
         }
-        Switch(on, onChange, Modifier.semantics { contentDescription = title }, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Deep, uncheckedTrackColor = Color(0xFF7C9398), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color(0xFF7C9398)))
+        Toggle(title, on, enabled, onChange)
     }
     HorizontalDivider(color = Line)
 }

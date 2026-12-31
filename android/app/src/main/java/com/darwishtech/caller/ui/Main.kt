@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,13 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,10 +59,6 @@ import com.darwishtech.caller.Phones
 import com.darwishtech.caller.SeenCall
 import com.darwishtech.caller.Tab
 import com.darwishtech.caller.callTime
-import com.darwishtech.caller.vCard
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
 
 @Composable
 fun Main(model: AppModel) {
@@ -115,7 +106,7 @@ private fun androidx.compose.foundation.layout.RowScope.TabButton(model: AppMode
 private fun Modifier.top(model: AppModel) = if (model.app.demo) this else statusBarsPadding()
 
 @Composable
-private fun Page(model: AppModel, title: String, content: @Composable ColumnScope.() -> Unit) =
+internal fun Page(model: AppModel, title: String, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().top(model).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), Arrangement.spacedBy(18.dp)) {
         Headline(title)
         content()
@@ -314,47 +305,8 @@ fun Names(model: AppModel) {
     }
 }
 
-private fun android.content.Context.shareText(text: String) =
+internal fun android.content.Context.shareText(text: String) =
     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-
-// ---- My card ----
-@Composable
-fun MyCard(model: AppModel) = Page(model, "كارتي") {
-    val context = LocalContext.current
-    val me = model.me
-    var showPhone by rememberSaveable { mutableStateOf(true) }
-    var name by rememberSaveable(me?.name) { mutableStateOf(me?.name.orEmpty()) }
-    var job by rememberSaveable(model.job) { mutableStateOf(model.job) }
-    if (me != null) {
-        val phone = Phones.pretty(me.phone, model.country)
-        Column(Modifier.fillMaxWidth().background(Blue, RoundedCornerShape(22.dp)).padding(22.dp), Arrangement.spacedBy(4.dp)) {
-            Text(me.name.orEmpty(), color = Color.White, fontFamily = Alexandria, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 40.sp)
-            if (model.job.isNotBlank()) Text(model.job, color = Color.White, fontSize = 17.sp)
-            if (showPhone) PhoneText(phone, size = 18, color = Color.White)
-            Qr(vCard(me.name.orEmpty(), me.phone.takeIf { showPhone }, model.job), Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
-        }
-        Note("أي حد يصوّر الكود بكاميرا موبايله، يقدر يسجلك عنده على طول.")
-        SettingRow("رقم الموبايل يظهر", "على الكارت وجوه الكود", showPhone) { showPhone = it }
-        Field(name, { name = it.take(60) }, "الاسم")
-        Field(job, { job = it.take(60) }, "الشغل والمدينة (اختياري)")
-        ErrorLine(model)
-        if (name.trim() != me.name.orEmpty() || job.trim() != model.job) QuietButton("احفظ التعديل", Modifier.fillMaxWidth(), enabled = !model.busy && name.isNotBlank()) { model.saveProfile(name, job) }
-        PrimaryButton("ابعت بياناتي") { context.shareText(listOfNotNull(me.name, model.job.ifBlank { null }, me.phone.takeIf { showPhone }).joinToString("\n")) }
-    }
-}
-
-@Composable
-private fun Qr(text: String, modifier: Modifier) {
-    val matrix = remember(text) { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.MARGIN to 4)) }
-    Canvas(modifier.size(208.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).semantics { contentDescription = "كود QR فيه بياناتك" }) {
-        // Whole pixels, so no hairlines show between the squares.
-        val cell = kotlin.math.floor(size.width / matrix.width)
-        val edge = kotlin.math.floor((size.width - cell * matrix.width) / 2)
-        for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
-            if (matrix[x, y]) drawRect(Ink, Offset(edge + x * cell, edge + y * cell), Size(cell, cell))
-        }
-    }
-}
 
 // ---- Privacy ----
 @Composable
@@ -369,6 +321,7 @@ fun Privacy(model: AppModel) = Page(model, "بياناتك تحت إيدك") {
     ErrorLine(model)
     Column {
         SettingRow("اسمي يظهر وأنا بتصل", "للي مش مسجلني عندهم", me?.showNameOnCall == true, me != null && !model.busy) { model.setShowName(it) }
+        CallCardSwitch(model)
         SettingRow("أظهر في البحث", "لو حد كتب رقمي كامل", me?.searchable == true, me != null && !model.busy) { model.setSearchable(it) }
         SharingSwitch(model)
     }

@@ -1,10 +1,14 @@
 package com.darwishtech.caller
 
 import android.app.role.RoleManager
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.media.AudioManager
+import android.net.Uri
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.test.hasSetTextAction
@@ -16,11 +20,21 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -126,7 +140,7 @@ class ScreensTest {
         waitFor("مثال: أبو حميد")
         shot("07-names")
         tap("كارتي")
-        waitFor("ابعت بياناتي")
+        waitFor("ابعت الكارت كرسالة")
         shot("08-card")
         tap("الخصوصية")
         waitFor("بياناتك تحت إيدك")
@@ -137,6 +151,102 @@ class ScreensTest {
         waitFor("سجّل برقم موبايلك")
         assertEquals(null, app.store.token)
         assertTrue(app.store.calls().isEmpty())
+    }
+
+    /** A drawn face, taller than wide. */
+    private fun portrait() = File(app.cacheDir, "portrait.png").also { file ->
+        val picture = Bitmap.createBitmap(900, 1400, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(picture)
+        fun paint(hex: String) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor(hex) }
+        canvas.drawColor(android.graphics.Color.parseColor("#F2C14E"))
+        canvas.drawOval(130f, 880f, 770f, 1700f, paint("#0B6E63"))
+        canvas.drawCircle(450f, 610f, 230f, paint("#C98B5E"))
+        canvas.drawArc(220f, 370f, 680f, 830f, 180f, 180f, true, paint("#2B1B12"))
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Reads the QR code off the picture of the screen, as another phone's camera would. */
+    private fun scan(name: String): String {
+        val picture = BitmapFactory.decodeFile("build/screens/$name.png")
+        val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+        val image = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(picture.width, picture.height, pixels)))
+        return QRCodeReader().decode(image, mapOf(DecodeHintType.TRY_HARDER to true)).text
+    }
+
+    // Robolectric's Android 15 cannot open pictures from files.
+    @Config(sdk = [36])
+    @Test fun `fills in a whole business card`() {
+        signIn()
+        tap("يلا نبدأ")
+        waitFor("مين كلمك؟")
+        tap("كارتي")
+        waitFor("عدّل البيانات")
+        ui.onNodeWithText("عدّل البيانات").performScrollTo().performClick()
+        shot("11-card-edit")
+        ui.onNodeWithText("ضيف صورتك").performClick()
+        ui.waitForIdle()
+        val picker = shadowOf(ui.activity).nextStartedActivityForResult.intent
+        shadowOf(ui.activity).receiveResult(picker, Activity.RESULT_OK, Intent().setData(Uri.fromFile(portrait())))
+        waitFor("شيل الصورة")
+        shot("11-card-edit-photo")
+        val details = mapOf(
+            "الوظيفة" to "مدير المبيعات", "الشركة أو النشاط" to "شركة النور للتجارة", "رقم الواتساب" to "01112345678", "الإيميل" to "karim@example.com",
+            "الموقع" to "example.com", "فيسبوك" to "https://www.facebook.com/karim.adel?ref=x", "إنستجرام" to "@karim", "تيك توك" to "karim.adel",
+            "تليجرام" to "wrong name!", "عنوان الشغل" to "15 شارع التحرير، الدقي، الجيزة", "عنوان البيت" to "عنوان بيتي الخاص",
+        )
+        details.forEach { (label, text) -> ui.onNode(hasText(label) and hasSetTextAction()).performScrollTo().performTextInput(text) }
+        shot("12-card-edit-filled")
+        ui.onNodeWithText("احفظ الكارت").performScrollTo().performClick()
+        waitFor("فيه بيانات محتاجة تتصلح فوق.")
+        ui.onNode(hasText("تليجرام") and hasSetTextAction()).performScrollTo()
+        shot("13-card-edit-wrong")
+        ui.onNode(hasText("تليجرام") and hasSetTextAction()).performTextReplacement("t.me/karimadel")
+        ui.onNodeWithText("احفظ الكارت").performScrollTo().performClick()
+        waitFor("ابعت الكارت كرسالة")
+        shot("14-card-full")
+        ui.onNodeWithContentDescription("كود QR فيه بياناتك").performScrollTo()
+        shot("15-card-full-code")
+
+        val contact = scan("15-card-full-code")
+        assertEquals(vCard("كريم عادل", app.store.card.visible("+201001234567")), contact)
+        listOf("مدير المبيعات", "wa.me/201112345678", "facebook.com/karim.adel", "tiktok.com/@karim.adel", "t.me/karimadel", "الدقي").forEach { assertTrue(it, contact.contains(it)) }
+        assertFalse("the home address starts hidden", contact.contains("بيتي"))
+
+        ui.onNodeWithText("ابعته كجهة اتصال").performScrollTo().performClick()
+        ui.waitForIdle()
+        val chooser = shadowOf(ui.activity).nextStartedActivity
+        val sent = IntentCompat.getParcelableExtra(IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!, Intent.EXTRA_STREAM, Uri::class.java)!!
+        assertEquals(vCard("كريم عادل", app.store.card.visible("+201001234567"), app.store.photo!!), app.contentResolver.openInputStream(sent)!!.use { it.reader().readText() })
+
+        assertNull("nothing is sent before it is turned on", runBlocking { app.api.callCard() })
+        ui.onNodeWithContentDescription("صورتي وشغلي يظهروا وقت الرنة").performScrollTo()
+        shot("16-call-card-switch")
+        ui.onNodeWithContentDescription("صورتي وشغلي يظهروا وقت الرنة").performClick()
+        waitFor("شوف شكله وقت الرنة")
+        assertEquals("مدير المبيعات", runBlocking { app.api.callCard() }!!.job)
+        ui.onNodeWithText("شوف شكله وقت الرنة").performScrollTo().performClick()
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); card() != null }
+        shotCard("card-5-own")
+        ShadowLooper.idleMainLooper(9, TimeUnit.SECONDS)
+
+        // Hiding a detail on the card takes it off the ringing card too.
+        ui.onNodeWithText("عدّل البيانات").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("الوظيفة يظهر على الكارت").performScrollTo().performClick()
+        ui.onNodeWithText("احفظ الكارت").performScrollTo().performClick()
+        waitFor("ابعت الكارت كرسالة")
+        runBlocking { app.api.callCard() }!!.let { assertNull(it.job); assertEquals("شركة النور للتجارة", it.company) }
+
+        // Signing in on a new phone brings back what others still see.
+        app.store.clear()
+        assertNull("signing out takes the photo away", app.store.photo)
+        app.store.token = "demo"
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); app.store.photo != null }
+        assertEquals(mapOf(CardField.COMPANY to "شركة النور للتجارة"), app.store.card.values)
+
+        ui.onNodeWithContentDescription("صورتي وشغلي يظهروا وقت الرنة").performScrollTo().performClick()
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); runBlocking { app.api.callCard() } == null }
     }
 
     @Test fun `shows the caller card and takes it away when the ringing stops`() {
@@ -156,6 +266,8 @@ class ScreensTest {
         shotCard("card-2-person")
         app.previewCard(Caller(Kind.BUSINESS, "صيدلية النور", "طلبك جاهز، والمندوب قدام البيت"))
         shotCard("card-3-business")
+        app.previewCard(Caller(Kind.BUSINESS, "صيدلية النور", "طلبك جاهز، والمندوب قدام البيت", card = CallCard("توصيل لحد البيت", null, null)))
+        shotCard("card-3-business-job")
         app.previewCard(Caller(Kind.UNKNOWN))
         shotCard("card-4-unknown")
         ShadowLooper.idleMainLooper(9, TimeUnit.SECONDS)

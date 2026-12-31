@@ -69,6 +69,11 @@ tbody tr:not(:last-child) :is(th, td) { border-bottom: 1px solid var(--line); }
 .table small { display: block; font-size: 14px; color: var(--muted); }
 .table .end { text-align: left; }
 .table .end button { min-width: 84px; }
+.table .end button { display: block; width: 100%; }
+.table .end button + button { margin-top: 8px; }
+.who { display: flex; align-items: center; gap: 12px; }
+.who small { max-width: 200px; white-space: normal; }
+.who img { flex: none; display: block; border-radius: 50%; object-fit: cover; }
 .empty { padding: 28px 16px; color: var(--muted); }
 .tag { display: inline-block; padding: 4px 12px; border-radius: 8px; background: var(--pale); font-size: 14px; font-weight: 600; }
 .tag.suspended { background: var(--pale-red); color: var(--red); }

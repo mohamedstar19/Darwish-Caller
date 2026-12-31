@@ -11,7 +11,9 @@ import { canRegister, parsePhone, type Phone } from '../phone.ts';
 interface User {
   id: string; phone: string; phone_hash: Buffer; country: string; display_name: string | null;
   plan: string; status: string; show_name_on_call: boolean; searchable: boolean; share_names: boolean;
+  has_call_card: boolean;
 }
+interface CallCard { job: string | null; company: string | null; photo: string | null }
 declare module 'fastify' {
   interface FastifyRequest { user: User }
 }
@@ -20,6 +22,12 @@ const REASONS = ['scam', 'spam', 'ads', 'threat', 'impersonation'];
 const REOPEN_AFTER = 5;
 /** Uploads hold this lock shared and removals hold it exclusively, so a removed number cannot be re-added midway. */
 const NAMES_LOCK = 7101;
+
+const HAS_CALL_CARD = 'EXISTS (SELECT 1 FROM call_cards k WHERE k.user_id = u.id) AS has_call_card';
+/** Base64 of a file that starts like a JPEG, up to 64 KB: the other phone fetches it while it is ringing. */
+const PHOTO = { type: 'string', maxLength: 87_384, pattern: '^/9j/(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$' };
+/** Postgres breaks base64 into lines. */
+const PHOTO_TEXT = `translate(encode(k.photo, 'base64'), E'\\n', '')`;
 
 const str = (maxLength: number, minLength = 1) => ({ type: 'string', minLength, maxLength });
 const body = (required: string[], properties: Record<string, object>) => ({
@@ -47,7 +55,7 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
     const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
     if (!token) throw new ApiError(401, 'login_required', 'سجّل دخولك الأول.');
     const { rows } = await db.query<User>(
-      `SELECT u.* FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+      `SELECT u.*, ${HAS_CALL_CARD} FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
       [hashToken(token)],
     );
     const user = rows[0];
@@ -117,7 +125,7 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
 
     const profile = (u: User) => ({
       phone: u.phone, country: u.country, displayName: u.display_name, plan: u.plan,
-      showNameOnCall: u.show_name_on_call, searchable: u.searchable, shareNames: u.share_names,
+      showNameOnCall: u.show_name_on_call, searchable: u.searchable, shareNames: u.share_names, callCard: u.has_call_card,
     });
 
     secure.post('/auth/logout', async (request, reply) => {
@@ -136,13 +144,45 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
         const name = displayName === undefined ? null : cleanName(displayName);
         if (displayName !== undefined && !name) throw new ApiError(400, 'name_invalid', 'اكتب اسم صحيح.');
         const { rows } = await db.query<User>(
-          `UPDATE users SET display_name = coalesce($2, display_name), show_name_on_call = coalesce($3, show_name_on_call),
-             searchable = coalesce($4, searchable) WHERE id = $1 RETURNING *`,
+          `UPDATE users u SET display_name = coalesce($2, display_name), show_name_on_call = coalesce($3, show_name_on_call),
+             searchable = coalesce($4, searchable) WHERE id = $1 RETURNING u.*, ${HAS_CALL_CARD}`,
           [request.user.id, name, showNameOnCall ?? null, searchable ?? null],
         );
         return profile(rows[0]!);
       },
     );
+
+    // ---- Photo, job and company next to the name when calling. Off until the user turns it on. ----
+    const callCard = async (userId: string): Promise<CallCard | null> => {
+      const { rows } = await db.query<CallCard>(`SELECT k.job, k.company, ${PHOTO_TEXT} AS photo FROM call_cards k WHERE k.user_id = $1`, [userId]);
+      return rows[0] ?? null;
+    };
+
+    secure.get('/me/call-card', async (request) => ({ card: await callCard(request.user.id) }));
+
+    /** Turns it on, or replaces what is shown. */
+    secure.put<{ Body: { job?: string; company?: string; photo?: string } }>(
+      '/me/call-card',
+      {
+        config: { rateLimit: { max: 50, timeWindow: '1 day', keyGenerator: (r: FastifyRequest) => r.user.id, hook: 'preHandler' } },
+        schema: body([], { job: str(200), company: str(200), photo: PHOTO }),
+      },
+      async (request, reply) => {
+        const { job, company, photo } = request.body;
+        await db.query(
+          `INSERT INTO call_cards (user_id, job, company, photo) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (user_id) DO UPDATE SET job = excluded.job, company = excluded.company, photo = excluded.photo, updated_at = now()`,
+          [request.user.id, job ? cleanName(job) : null, company ? cleanName(company) : null, photo ? Buffer.from(photo, 'base64') : null],
+        );
+        return reply.code(204).send();
+      },
+    );
+
+    /** Turns it off, which also removes it from the server. */
+    secure.delete('/me/call-card', async (request, reply) => {
+      await db.query('DELETE FROM call_cards WHERE user_id = $1', [request.user.id]);
+      return reply.code(204).send();
+    });
 
     secure.delete('/me', async (request, reply) => {
       await transaction(db, (tx) => removeNumber(tx, request.user.phone_hash));
@@ -154,6 +194,7 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
       const reports = await db.query('SELECT phone, reason, created_at AS "createdAt" FROM reports WHERE reporter_id = $1 ORDER BY id', [request.user.id]);
       return {
         profile: profile(request.user),
+        callCard: await callCard(request.user.id),
         sharedNames: names.rows.map((r) => ({ name: decrypt(config.namesKey, r.name_enc), updatedAt: r.updated_at })),
         reports: reports.rows,
       };
@@ -236,20 +277,22 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
       },
       async (request) => {
         const phone = parsePhone(request.query.phone, request.user.country);
-        if (!phone) return { kind: 'unknown', name: null, reason: null, scam: null };
-        const { rows } = await db.query<{ name: string | null; plan: string | null; reason: string | null; scam: { top: string; reporters: number } | null }>(
+        if (!phone) return { kind: 'unknown', name: null, reason: null, scam: null, card: null };
+        const { rows } = await db.query<{ name: string | null; plan: string | null; reason: string | null; scam: { top: string; reporters: number } | null; card: CallCard | null }>(
           `SELECT u.display_name AS name, u.plan, r.reason,
+             CASE WHEN k.user_id IS NOT NULL THEN json_build_object('job', k.job, 'company', k.company, 'photo', ${PHOTO_TEXT}) END AS card,
              (SELECT json_build_object('top', mode() WITHIN GROUP (ORDER BY p.reason), 'reporters', count(*))
               FROM report_cases c JOIN reports p ON p.phone = c.phone WHERE c.phone = $1 AND c.status = 'scam' GROUP BY c.phone) AS scam
            FROM (SELECT 1) one
            LEFT JOIN users u ON u.phone = $1 AND u.status = 'active'
              AND (u.plan = 'business' OR CASE WHEN $2 = 'call' THEN u.show_name_on_call ELSE u.searchable END)
+           LEFT JOIN call_cards k ON $2 = 'call' AND k.user_id = u.id
            LEFT JOIN call_reasons r ON $2 = 'call' AND r.caller_id = u.id AND r.callee_hash = $3 AND r.expires_at > now()`,
           [phone.e164, request.query.context, request.user.phone_hash],
         );
         const row = rows[0]!;
         const kind = row.scam ? 'scam' : !row.name ? 'unknown' : row.plan === 'business' ? 'business' : 'person';
-        return { kind, name: row.scam ? null : row.name, reason: row.scam ? null : row.reason, scam: row.scam };
+        return { kind, name: row.scam ? null : row.name, reason: row.scam ? null : row.reason, scam: row.scam, card: row.scam || !row.name ? null : row.card };
       },
     );
 

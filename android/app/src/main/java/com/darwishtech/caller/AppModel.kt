@@ -38,7 +38,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var contacts by mutableStateOf<List<PhoneName>>(emptyList()); private set
     var myNames by mutableStateOf<MyNames?>(null); private set
     var blocked by mutableStateOf(store.blocked); private set
-    var job by mutableStateOf(store.job); private set
+    var card by mutableStateOf(store.card); private set
+    var photo by mutableStateOf(store.photo); private set
 
     val country get() = me?.country ?: store.country
 
@@ -79,6 +80,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             val fresh = app.api.me()
             me = fresh
             store.country = fresh.country
+            if (fresh.callCard && store.card == Card() && store.photo == null) restoreCard()
             if (fresh.shareNames && System.currentTimeMillis() - store.namesUploadedAt > DAY_MS) uploadNames()
         }
     }
@@ -109,7 +111,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         calls = emptyList()
         myNames = null
         blocked = emptySet()
-        job = ""
+        card = Card()
+        photo = null
         openNumber = null
         tab = Tab.HOME
     }
@@ -125,11 +128,38 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Profile and privacy ----
-    fun saveProfile(name: String, newJob: String) = work {
-        me = app.api.update(name = name.trim())
-        store.job = newJob.trim()
-        job = store.job
+    /** The name lives on the server, so callers see it. The rest stays on the phone, except what the user shows when calling. */
+    fun saveCard(name: String, newCard: Card, newPhoto: ByteArray?, onDone: () -> Unit) = work {
+        if (name.trim() != me?.name) me = app.api.update(name = name.trim())
+        if (me?.callCard == true) app.api.setCallCard(callCardOf(newCard, newPhoto))
+        store.card = newCard
+        card = newCard
+        store.photo = newPhoto
+        photo = newPhoto
+        onDone()
     }
+
+    /** Hidden details stay hidden here as well. */
+    private suspend fun callCardOf(card: Card, photo: ByteArray?) = withContext(Dispatchers.Default) {
+        val shown = card.visible(me?.phone.orEmpty())
+        CallCard(shown[CardField.JOB], shown[CardField.COMPANY], photo?.let(::callPhoto))
+    }
+
+    fun setCallCard(on: Boolean) = work {
+        app.api.setCallCard(if (on) callCardOf(card, photo) else null)
+        me = me?.copy(callCard = on)
+    }
+
+    /** After signing in again, so that the next edit does not wipe what is still shown to others. */
+    private suspend fun restoreCard() {
+        val saved = app.api.callCard() ?: return
+        card = Card(listOfNotNull(saved.job?.let { CardField.JOB to it }, saved.company?.let { CardField.COMPANY to it }).toMap())
+        photo = saved.photo
+        store.card = card
+        store.photo = photo
+    }
+
+    fun previewCallCard() = viewModelScope.launch { app.previewCard(Caller(Kind.PERSON, me?.name, card = callCardOf(card, photo))) }
 
     fun setShowName(on: Boolean) = work { me = app.api.update(showNameOnCall = on) }
     fun setSearchable(on: Boolean) = work { me = app.api.update(searchable = on) }

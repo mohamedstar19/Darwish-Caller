@@ -87,7 +87,7 @@ export async function adminRoutes(app: FastifyInstance, { db, config }: { db: Db
 
     secure.get<{ Querystring: { q: string; filter: string; page: number } }>(
       '/users',
-      { schema: { querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 60, default: '' }, filter: { enum: ['all', 'paid', 'business', 'suspended'], default: 'all' }, page } } } },
+      { schema: { querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 60, default: '' }, filter: { enum: ['all', 'paid', 'business', 'card', 'suspended'], default: 'all' }, page } } } },
       async (request) => {
         const { filter } = request.query;
         const q = request.query.q.trim();
@@ -95,25 +95,43 @@ export async function adminRoutes(app: FastifyInstance, { db, config }: { db: Db
         // Numbers are masked on screen, so a number search has to be specific: at least the last four digits.
         const digits = /^[\d\s+]+$/.test(q) ? q.replace(/\D/g, '').replace(/^0/, '') : '';
         const where = `($1 = '' OR display_name ILIKE '%' || $1 || '%' OR (length($2) >= 4 AND phone LIKE '%' || $2))
-          AND ($3 = 'all' OR ($3 = 'suspended' AND status = 'suspended') OR plan = $3)`;
+          AND ($3 = 'all' OR ($3 = 'suspended' AND status = 'suspended') OR ($3 = 'card' AND k.user_id IS NOT NULL) OR plan = $3)`;
+        const from = 'users LEFT JOIN call_cards k ON k.user_id = id';
         const args = [like, digits, filter];
         const [list, total] = await Promise.all([
           db.query(
-            `SELECT id, display_name AS name, phone, country, plan, status, created_at AS "createdAt", last_seen_at AS "lastSeenAt"
-             FROM users WHERE ${where} ORDER BY created_at DESC, id LIMIT ${PAGE} OFFSET $4`,
+            `SELECT id, display_name AS name, phone, country, plan, status, created_at AS "createdAt", last_seen_at AS "lastSeenAt",
+               CASE WHEN k.user_id IS NOT NULL THEN json_build_object('job', k.job, 'company', k.company, 'photo', k.photo IS NOT NULL, 'version', extract(epoch FROM k.updated_at)) END AS card
+             FROM ${from} WHERE ${where} ORDER BY created_at DESC, id LIMIT ${PAGE} OFFSET $4`,
             [...args, (request.query.page - 1) * PAGE],
           ),
-          db.query<{ n: number }>(`SELECT count(*)::int AS n FROM users WHERE ${where}`, args),
+          db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${from} WHERE ${where}`, args),
         ]);
         return { total: total.rows[0]!.n, pageSize: PAGE, users: list.rows.map((u) => ({ ...u, phone: maskPhone(u.phone) })) };
       },
     );
 
+    // Strangers see these when the user calls, so an admin can look at them and take them down.
+    const userId = { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } };
+    secure.get<{ Params: { id: string } }>('/users/:id/photo', { schema: { params: userId } }, async (request, reply) => {
+      const { rows } = await db.query<{ photo: Buffer | null }>('SELECT photo FROM call_cards WHERE user_id = $1', [request.params.id]);
+      if (!rows[0]?.photo) throw new ApiError(404, 'not_found', 'مفيش صورة.');
+      return reply.type('image/jpeg').send(rows[0].photo);
+    });
+
+    secure.delete<{ Params: { id: string } }>('/users/:id/call-card', { schema: { params: userId } }, async (request, reply) => {
+      await transaction(db, async (tx) => {
+        const { rows } = await tx.query('DELETE FROM call_cards WHERE user_id = $1 RETURNING job, company, photo IS NOT NULL AS photo', [request.params.id]);
+        if (rows[0]) await audit(tx, request.admin.id, 'user.card.remove', request.params.id, rows[0]);
+      });
+      return reply.code(204).send();
+    });
+
     secure.patch<{ Params: { id: string }; Body: { status?: string; plan?: string } }>(
       '/users/:id',
       {
         schema: {
-          params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } },
+          params: userId,
           body: { type: 'object', minProperties: 1, additionalProperties: false, properties: { status: { enum: ['active', 'suspended'] }, plan: { enum: ['free', 'paid', 'business'] } } },
         },
       },

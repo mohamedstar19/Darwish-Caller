@@ -62,15 +62,52 @@ test('lookup: strangers, privacy switches, call reason and business', async () =
   const look = async (phone: string, context = 'call', token = mona) => (await call('GET', `/v1/lookup?phone=${encodeURIComponent(phone)}&context=${context}`, { token })).body;
 
   assert.equal((await call('POST', '/v1/calls/reason', { token: karim, body: { phone: MONA, reason: 'بخصوص الشقة' } })).status, 204);
-  assert.deepEqual(await look('01001230003'), { kind: 'person', name: 'كريم عادل', reason: 'بخصوص الشقة', scam: null });
+  assert.deepEqual(await look('01001230003'), { kind: 'person', name: 'كريم عادل', reason: 'بخصوص الشقة', scam: null, card: null });
   assert.equal((await look(KARIM, 'call', karim)).reason, null, 'only the person called sees the reason');
   assert.equal((await look(OTHER)).kind, 'unknown', 'names other people saved are never used as caller ID');
 
   await call('PATCH', '/v1/me', { token: karim, body: { showNameOnCall: false } });
-  assert.deepEqual(await look(KARIM), { kind: 'unknown', name: null, reason: null, scam: null });
+  assert.deepEqual(await look(KARIM), { kind: 'unknown', name: null, reason: null, scam: null, card: null });
   assert.equal((await look(KARIM, 'search')).kind, 'person');
   await db.query(`UPDATE users SET plan = 'business' WHERE phone = $1`, [KARIM]);
   assert.equal((await look(KARIM)).kind, 'business');
+});
+
+test('call card: off until chosen, shown only on a call, gone when turned off', async () => {
+  const mona = await signUpAgain(MONA);
+  const omar = await signUp('+201001230005', 'عمر');
+  const look = async (context = 'call') => (await call('GET', `/v1/lookup?phone=01001230005&context=${context}`, { token: mona })).body.card;
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(20_000, 9)]).toString('base64');
+  const put = (body: object) => call('PUT', '/v1/me/call-card', { token: omar, body });
+  const on = async () => (await call('GET', '/v1/me', { token: omar })).body.callCard;
+
+  assert.equal(await look(), null);
+  assert.equal(await on(), false);
+  assert.equal((await put({ job: ' مهندس\u202e ', company: 'النور', photo })).status, 204);
+  assert.equal(await on(), true);
+  assert.deepEqual(await look(), { job: 'مهندس', company: 'النور', photo });
+  assert.equal(await look('search'), null, 'only for calls');
+  assert.deepEqual((await call('GET', '/v1/me/call-card', { token: omar })).body.card, await look());
+  assert.equal((await call('GET', '/v1/me/export', { token: omar })).body.callCard.job, 'مهندس');
+
+  await put({ job: 'مدير' });
+  assert.deepEqual(await look(), { job: 'مدير', company: null, photo: null }, 'replaced as a whole');
+  for (const bad of [Buffer.from('<svg/>').toString('base64'), `${photo}!`, `/9j/${'A'.repeat(90_000)}`]) assert.equal((await put({ photo: bad })).status, 400);
+
+  assert.equal((await call('PATCH', '/v1/me', { token: omar, body: { showNameOnCall: false } })).body.callCard, true);
+  assert.equal(await look(), null, 'never without the name');
+  await call('PATCH', '/v1/me', { token: omar, body: { showNameOnCall: true } });
+  await db.query(`INSERT INTO report_cases (phone, status) VALUES ('+201001230005', 'scam')`);
+  await db.query(`INSERT INTO reports (phone, reason, new_account) VALUES ('+201001230005', 'scam', false)`);
+  assert.equal(await look(), null, 'a scammer gets no photo');
+  await db.query('DELETE FROM report_cases');
+  assert.ok(await look());
+
+  assert.equal((await call('DELETE', '/v1/me/call-card', { token: omar })).status, 204);
+  assert.equal(await look(), null);
+  await put({ photo });
+  await call('DELETE', '/v1/me', { token: omar });
+  assert.equal((await db.query('SELECT 1 FROM call_cards')).rowCount, 0, 'deleting the account takes it away');
 });
 
 test('removing a number works without an account and blocks later uploads', async () => {

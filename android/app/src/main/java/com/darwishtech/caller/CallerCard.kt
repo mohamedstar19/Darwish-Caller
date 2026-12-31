@@ -16,8 +16,10 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,7 +109,7 @@ class CallerCard(private val app: CallerApp) {
         val foreground = if (look.dark) Color.WHITE else INK
         val title = if (look == Look.LOADING) "بندوّر على الرقم" else (caller ?: Caller(Kind.UNKNOWN)).title
         val note = when (look) {
-            Look.PERSON -> "مش مسجل عندك. هو اللي كاتب اسمه بنفسه."
+            Look.PERSON -> if (caller?.card == null) "مش مسجل عندك. هو اللي كاتب اسمه بنفسه." else "مش مسجل عندك. هو اللي كاتب البيانات دي بنفسه."
             Look.BUSINESS -> "راجعنا النشاط ورقمه."
             Look.SCAM -> "عدد اللي بلغوا عنه: ${caller?.reporters}"
             Look.UNKNOWN -> "صاحب الرقم مش على التطبيق."
@@ -135,7 +137,24 @@ class CallerCard(private val app: CallerApp) {
             LinearLayout.LayoutParams(dp(48f), dp(48f)).apply { marginEnd = -dp(12f) },
         )
         card.addView(top)
-        card.addView(text(title, if (look.dark || look == Look.PERSON) 34f else 26f, foreground, display).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        val picture = caller?.card?.photo?.let(::decodePhoto)
+        val names = LinearLayout(app).apply { orientation = LinearLayout.VERTICAL }
+        val titleSize = if (picture != null) 28f else if (look.dark || look == Look.PERSON) 34f else 26f
+        names.addView(text(title, titleSize, foreground, display).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        listOfNotNull(caller?.card?.job, caller?.card?.company).joinToString("، ").takeIf { it.isNotEmpty() }?.let {
+            names.addView(text(it, 17f, foreground, semibold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        }
+        val who = LinearLayout(app).apply { gravity = Gravity.CENTER_VERTICAL }
+        if (picture != null) {
+            val image = ImageView(app).apply {
+                setImageDrawable(RoundedBitmapDrawableFactory.create(resources, picture).apply { isCircular = true })
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = "صورة المتصل"
+            }
+            who.addView(image, LinearLayout.LayoutParams(dp(76f), dp(76f)).apply { marginEnd = dp(14f) })
+        }
+        who.addView(names, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        card.addView(who)
         card.addView(text(Phones.pretty(number, app.store.country), 17f, foreground, semibold).apply { textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
         note?.let { card.addView(text(it, 15f, foreground, regular)) }
         box?.let { (label, body) ->

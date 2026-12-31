@@ -5,12 +5,14 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.core.content.edit
+import java.io.File
 
 data class SeenCall(val phone: String, val caller: Caller, val time: Long)
 
 /** Everything the app keeps on the phone. */
 class Store(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) {
     private val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
+    private val photoFile = File(context.filesDir, "photo.jpg")
 
     var token: String?
         get() = prefs.getString("token", null)
@@ -24,9 +26,16 @@ class Store(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) {
     var namesUploadedAt: Long
         get() = prefs.getLong("namesUploadedAt", 0)
         set(value) = prefs.edit { putLong("namesUploadedAt", value) }
-    var job: String
-        get() = prefs.getString("job", null).orEmpty()
-        set(value) = prefs.edit { putString("job", value) }
+    var card: Card
+        get() = prefs.getString("card", null)?.let(Card::fromJson) ?: Card()
+        set(value) = prefs.edit { putString("card", value.toJson()) }
+
+    /** The picture on the card, a JPEG. */
+    var photo: ByteArray?
+        get() = photoFile.takeIf(File::exists)?.readBytes()
+        set(value) {
+            if (value == null) photoFile.delete() else photoFile.writeBytes(value)
+        }
 
     /** Full international numbers. */
     var blocked: Set<String>
@@ -63,6 +72,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) {
 
     fun clear() {
         prefs.edit(commit = true) { clear() }
+        photo = null
         writableDatabase.delete("calls", null, null)
     }
 }
