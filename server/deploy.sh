@@ -14,7 +14,7 @@ if [ -n "$(git status --porcelain -- .)" ]; then
   exit 1
 fi
 
-git show HEAD:./compose.yml | on_server "mkdir -p '$dir/backups' && cat > '$dir/compose.yml'"
+git show HEAD:./compose.yml | on_server "mkdir -p '$dir/backups' '$dir/downloads' && cat > '$dir/compose.yml'"
 
 # First time: make the settings, with fresh secrets. Later runs leave the file as it is.
 on_server "cd '$dir' && PORT_WANTED=$port bash -s" <<'REMOTE'

@@ -39,6 +39,7 @@ nav a:hover { text-decoration: underline; }
 .pitch h1 { font-size: clamp(44px, 7vw, 88px); line-height: 1.25; }
 .pitch > p { max-width: 30em; font-size: 20px; }
 .pitch > .soon { font-weight: 600; font-size: 18px; }
+.get p { max-width: 26em; margin-top: 10px; font-size: 17px; }
 .calls { margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
 .calls legend { padding: 0 0 10px; font-weight: 600; }
 .calls label { position: relative; display: inline-block; margin: 0 0 8px 8px; }

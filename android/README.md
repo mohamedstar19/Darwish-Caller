@@ -4,7 +4,7 @@ Kotlin وJetpack Compose، من أندرويد 10 وطالع. التطبيق م�
 
 ## التشغيل
 
-محتاج JDK 17 أو أحدث، وAndroid SDK 36 (أو افتح المجلد في Android Studio).
+محتاج JDK 17 أو أحدث (الاختبارات محتاجة 21)، وAndroid SDK 36 (أو افتح المجلد في Android Studio).
 
 ```bash
 ./gradlew assembleDebug                                   # نسخة تجربة من غير سيرفر، بأسماء أمثلة
@@ -13,7 +13,9 @@ Kotlin وJetpack Compose، من أندرويد 10 وطالع. التطبيق م�
 ./gradlew testDebugUnitTest lintDebug                     # الاختبارات والفحص
 ```
 
-نسخة النشر بتتوقّع لو فيه ملف `keystore.properties` هنا، وفيه: `storeFile` و`storePassword` و`keyAlias` و`keyPassword`. الملف والمفتاح ممنوعين من GitHub.
+`bash sign.sh` بيوقّع نسخة النشر وبيسألك عن كلمة السر من غير ما يخزنها، وأول مرة بيعمل المفتاح بره الريبو في `keys/`. احفظ نسخة من المفتاح: التحديثات مش بتتقبل غير بيه.
+
+أو نسخة النشر بتتوقّع لوحدها لو فيه ملف `keystore.properties` هنا، وفيه: `storeFile` و`storePassword` و`keyAlias` و`keyPassword`. الملف والمفتاح ممنوعين من GitHub.
 
 عشان موبايل حقيقي يوصل للسيرفر على جهازك، خلّي `HOST=0.0.0.0` في `server/.env`.
 

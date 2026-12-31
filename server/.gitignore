@@ -3,3 +3,4 @@ admin/dist/
 site/dist/
 .env
 backups/
+downloads/
