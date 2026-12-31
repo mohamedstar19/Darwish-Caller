@@ -87,6 +87,16 @@ nav a:hover { text-decoration: underline; }
 .tags button:hover { background: var(--faience); }
 .tags button[aria-pressed='true'] { background: var(--blue); color: #fff; }
 
+/* The business card, as it looks in the app */
+.biz { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: center; gap: 40px 72px; padding: 0 var(--side) 112px; }
+.biz-card { justify-self: center; width: min(440px, 100%); padding: 26px; border-radius: 24px; background: var(--blue); color: #fff; }
+.biz-who { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+.biz-who svg { flex: none; width: 92px; border: 2px solid #fff; border-radius: 50%; }
+.biz-name { font: 800 30px/1.4 var(--display); }
+.biz-card ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.biz-card li { padding: 5px 14px; border: 1.5px solid #fff; border-radius: 12px; font-size: 16px; font-weight: 600; }
+.biz-text { display: flex; flex-direction: column; gap: 16px; }
+
 .more { padding: 88px var(--side); background: var(--ground); }
 .more dl { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 72px; margin-top: 40px; }
 .more dt { font: 700 22px/1.5 var(--display); }
@@ -125,4 +135,6 @@ footer { border-top: 1px solid var(--line); }
   .pitch { padding: 16px 0 0; gap: 16px; }
   .phone { width: 100%; max-width: 420px; min-height: 0; margin: 0 auto; padding-top: 28px; }
   .names, .more, .promise, .leave { padding-block: 64px; }
+  .biz { grid-template-columns: minmax(0, 1fr); padding-bottom: 64px; }
+  .biz-text { order: -1; }
 }
