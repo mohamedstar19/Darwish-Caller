@@ -321,6 +321,7 @@ fun Privacy(model: AppModel) = Page(model, "بياناتك تحت إيدك") {
     ErrorLine(model)
     Column {
         SettingRow("اسمي يظهر وأنا بتصل", "للي مش مسجلني عندهم", me?.showNameOnCall == true, me != null && !model.busy) { model.setShowName(it) }
+        CallCardSwitch(model)
         SettingRow("أظهر في البحث", "لو حد كتب رقمي كامل", me?.searchable == true, me != null && !model.busy) { model.setSearchable(it) }
         SharingSwitch(model)
     }

@@ -59,6 +59,18 @@ class PhotoTest {
         assertFalse(photo.contains("Exif"))
     }
 
+    @Test fun `the ringing copy is small, and pictures from strangers are measured first`() {
+        val noise = Bitmap.createBitmap(1200, 1200, Bitmap.Config.ARGB_8888)
+        val random = java.util.Random(1)
+        noise.setPixels(IntArray(1200 * 1200) { random.nextInt() or (0xFF shl 24) }, 0, 1200, 0, 0, 1200, 1200)
+        file.outputStream().use { noise.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        val small = callPhoto(read())!!
+        assertEquals(256, decodePhoto(small)!!.width)
+        assertTrue("${small.size} bytes: the server takes 64 KB", small.size < 65_536)
+        assertNull("a small file can still unpack into a huge picture", decodePhoto(file.readBytes()))
+        assertNull(decodePhoto(byteArrayOf(1, 2, 3)))
+    }
+
     @Test fun `turns away what is not a picture`() {
         file.writeText("not a picture")
         assertNull(readPhoto(app, Uri.fromFile(file)))

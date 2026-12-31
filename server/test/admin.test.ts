@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { world } from './helpers.ts';
 
-const { call, db, signUp, adminCookie } = await world();
+const { app, call, db, signUp, adminCookie } = await world();
 const cookie = await adminCookie();
 const phone = (n: number) => `+2010012300${String(n).padStart(2, '0')}`;
 const SCAMMER = '+201101230099';
@@ -11,7 +11,7 @@ for (let i = 0; i < 6; i++) tokens.push(await signUp(phone(i), `مستخدم ${i
 const lookup = async () => (await call('GET', `/v1/lookup?phone=${encodeURIComponent(SCAMMER)}&context=call`, { token: tokens[0] })).body;
 
 test('every admin route needs an admin session', async () => {
-  for (const [method, url] of [['GET', '/me'], ['GET', '/overview'], ['GET', '/users'], ['GET', '/reports'], ['PATCH', `/users/${crypto.randomUUID()}`], ['PUT', '/reports/x'], ['POST', '/logout']] as const) {
+  for (const [method, url] of [['GET', '/me'], ['GET', '/overview'], ['GET', '/users'], ['GET', '/reports'], ['PATCH', `/users/${crypto.randomUUID()}`], ['PUT', '/reports/x'], ['GET', `/users/${crypto.randomUUID()}/photo`], ['DELETE', `/users/${crypto.randomUUID()}/call-card`], ['POST', '/logout']] as const) {
     assert.equal((await call(method, `/admin/api${url}`)).status, 401, url);
     assert.equal((await call(method, `/admin/api${url}`, { token: tokens[0] })).status, 401, `${url} with a user token`);
   }
@@ -31,7 +31,7 @@ test('reports warn nobody until an admin decides', async () => {
   assert.deepEqual(body.reports[0].reasons, [{ reason: 'scam', count: 2 }, { reason: 'impersonation', count: 1 }]);
 
   assert.equal((await call('PUT', `/admin/api/reports/${encodeURIComponent(SCAMMER)}`, { cookie, body: { status: 'scam' } })).status, 200);
-  assert.deepEqual(await lookup(), { kind: 'scam', name: null, reason: null, scam: { top: 'scam', reporters: 3 } });
+  assert.deepEqual(await lookup(), { kind: 'scam', name: null, reason: null, scam: { top: 'scam', reporters: 3 }, card: null });
 });
 
 test('a rejected number returns to review after five new reporters', async () => {
@@ -68,6 +68,21 @@ test('users: masked, searchable, suspendable, logged', async () => {
   const out = await call('POST', '/v1/optout/start', { body: { phone: phone(4) } });
   assert.equal((await call('POST', '/v1/optout/confirm', { body: { phone: phone(4), code: out.body.devCode } })).status, 403, 'no clean slate by removal');
   assert.equal((await db.query(`SELECT 1 FROM audit_log WHERE action = 'user.update' AND target = $1`, [target.id])).rowCount, 1);
+});
+
+test('call cards can be seen and taken down', async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
+  await call('PUT', '/v1/me/call-card', { token: tokens[2], body: { company: 'بنك', photo: jpeg.toString('base64') } });
+  const list = async () => (await call('GET', '/admin/api/users?filter=card', { cookie })).body;
+  const { total, users } = await list();
+  assert.equal(total, 1);
+  assert.deepEqual([users[0].name, users[0].card.company, users[0].card.photo], ['مستخدم 2', 'بنك', true]);
+  const photo = await app.inject({ url: `/admin/api/users/${users[0].id}/photo`, headers: { cookie } });
+  assert.equal(photo.headers['content-type'], 'image/jpeg');
+  assert.deepEqual(photo.rawPayload, jpeg);
+  assert.equal((await call('DELETE', `/admin/api/users/${users[0].id}/call-card`, { cookie })).status, 204);
+  assert.equal((await list()).total, 0);
+  assert.equal((await db.query(`SELECT 1 FROM audit_log WHERE action = 'user.card.remove'`)).rowCount, 1);
 });
 
 test('overview adds up', async () => {

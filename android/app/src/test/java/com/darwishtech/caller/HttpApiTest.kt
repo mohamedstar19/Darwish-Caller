@@ -3,6 +3,7 @@ package com.darwishtech.caller
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -60,8 +61,24 @@ class HttpApiTest {
         }
     }
 
+    @Test fun `carries the photo and job of a caller both ways`() = runBlocking {
+        answer("""{"kind":"person","name":"عمر","reason":null,"scam":null,"card":{"job":"مهندس","company":null,"photo":"/9j/AQI="}}""")
+        val card = api.lookup("+201001234567", duringCall = true).card!!
+        assertEquals("مهندس", card.job)
+        assertNull(card.company)
+        server.takeRequest()
+        answer("", 204)
+        api.setCallCard(card)
+        val put = server.takeRequest()
+        assertEquals("PUT /v1/me/call-card", "${put.method} ${put.target}")
+        assertEquals("/9j/AQI=", JSONObject(put.body!!.utf8()).getString("photo"))
+        answer("", 204)
+        api.setCallCard(null)
+        assertEquals("DELETE", server.takeRequest().method)
+    }
+
     @Test fun `sends only the fields that changed`() = runBlocking {
-        answer("""{"phone":"+201001234567","country":"EG","displayName":"سارة","plan":"free","showNameOnCall":false,"searchable":true,"shareNames":false}""")
+        answer("""{"phone":"+201001234567","country":"EG","displayName":"سارة","plan":"free","showNameOnCall":false,"searchable":true,"shareNames":false,"callCard":false}""")
         assertEquals("سارة", api.update(showNameOnCall = false).name)
         assertEquals("""{"showNameOnCall":false}""", server.takeRequest().body?.utf8())
     }

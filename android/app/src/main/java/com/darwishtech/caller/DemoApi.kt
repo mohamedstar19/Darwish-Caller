@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
  */
 class DemoApi : Api {
     private var me = Me("+201000001234", "EG", null, showNameOnCall = true, searchable = true, shareNames = false)
+    private var myCard: CallCard? = null
 
     override suspend fun sendCode(phone: String, country: String): String {
         me = me.copy(phone = Phones.e164(phone, country) ?: throw ApiException(400, "الرقم مش صحيح."), country = country)
@@ -20,13 +21,18 @@ class DemoApi : Api {
         me = me.copy(name = name ?: me.name, showNameOnCall = showNameOnCall ?: me.showNameOnCall, searchable = searchable ?: me.searchable)
         return me
     }
+    override suspend fun callCard() = myCard
+    override suspend fun setCallCard(card: CallCard?) {
+        myCard = card
+        me = me.copy(callCard = card != null)
+    }
     override suspend fun setSharing(enabled: Boolean, consentVersion: String) { me = me.copy(shareNames = enabled) }
     override suspend fun uploadNames(contacts: List<PhoneName>) = Unit
     override suspend fun myNames() = MyNames(7, listOf(NameGroup("مثال: أحمد الشغل", 4), NameGroup("مثال: أبو حميد", 2), NameGroup("مثال: حمادة", 1)))
     override suspend fun lookup(phone: String, duringCall: Boolean): Caller {
         delay(400)
         return when (phone.lastOrNull()) {
-            '0', '2', '4', '6' -> Caller(Kind.PERSON, "اسم تجريبي", if (duringCall) "هنا بيظهر سبب المكالمة" else null)
+            '0', '2', '4', '6' -> Caller(Kind.PERSON, "اسم تجريبي", if (duringCall) "هنا بيظهر سبب المكالمة" else null, card = if (duringCall) CallCard("هنا بتظهر الوظيفة", "والشركة", null) else null)
             '1', '3' -> Caller(Kind.BUSINESS, "نشاط تجريبي", if (duringCall) "هنا بيظهر سبب المكالمة" else null)
             '5' -> Caller(Kind.SCAM, complaint = Complaint.SCAM, reporters = 58)
             else -> Caller(Kind.UNKNOWN)

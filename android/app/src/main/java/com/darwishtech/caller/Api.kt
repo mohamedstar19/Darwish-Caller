@@ -1,6 +1,7 @@
 package com.darwishtech.caller
 
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +21,12 @@ data class Me(
     val showNameOnCall: Boolean,
     val searchable: Boolean,
     val shareNames: Boolean,
+    /** Whether the photo, job and company show next to the name when calling. */
+    val callCard: Boolean = false,
 )
+
+/** What a caller chose to show next to their name. [photo] is a JPEG. */
+class CallCard(val job: String?, val company: String?, val photo: ByteArray?)
 
 enum class Kind { PERSON, BUSINESS, SCAM, UNKNOWN }
 
@@ -42,6 +48,7 @@ data class Caller(
     val reason: String? = null,
     val complaint: Complaint? = null,
     val reporters: Int = 0,
+    val card: CallCard? = null,
 ) {
     val title: String
         get() = when (kind) {
@@ -65,6 +72,9 @@ interface Api {
     suspend fun verify(phone: String, country: String, code: String): String
     suspend fun me(): Me
     suspend fun update(name: String? = null, showNameOnCall: Boolean? = null, searchable: Boolean? = null): Me
+    suspend fun callCard(): CallCard?
+    /** Null turns it off and removes it from the server. */
+    suspend fun setCallCard(card: CallCard?)
     suspend fun setSharing(enabled: Boolean, consentVersion: String)
     suspend fun uploadNames(contacts: List<PhoneName>)
     suspend fun myNames(): MyNames
@@ -122,7 +132,12 @@ class HttpApi(baseUrl: String, private val token: () -> String?) : Api {
             showNameOnCall = it.getBoolean("showNameOnCall"),
             searchable = it.getBoolean("searchable"),
             shareNames = it.getBoolean("shareNames"),
+            callCard = it.getBoolean("callCard"),
         )
+    }
+
+    private fun parseCard(json: JSONObject?) = json?.let {
+        CallCard(it.text("job"), it.text("company"), it.text("photo")?.let { photo -> Base64.getDecoder().decode(photo) })
     }
 
     override suspend fun sendCode(phone: String, country: String) =
@@ -136,6 +151,14 @@ class HttpApi(baseUrl: String, private val token: () -> String?) : Api {
     override suspend fun update(name: String?, showNameOnCall: Boolean?, searchable: Boolean?) = parseMe(
         send("PATCH", listOf("me"), JSONObject().putOpt("displayName", name).putOpt("showNameOnCall", showNameOnCall).putOpt("searchable", searchable)),
     )
+
+    override suspend fun callCard() = parseCard(JSONObject(send("GET", listOf("me", "call-card"))).optJSONObject("card"))
+
+    override suspend fun setCallCard(card: CallCard?) {
+        val path = listOf("me", "call-card")
+        if (card == null) send("DELETE", path)
+        else send("PUT", path, JSONObject().putOpt("job", card.job).putOpt("company", card.company).putOpt("photo", card.photo?.let(Base64.getEncoder()::encodeToString)))
+    }
 
     override suspend fun setSharing(enabled: Boolean, consentVersion: String) {
         send("PUT", listOf("sharing"), JSONObject().put("enabled", enabled).put("consentVersion", consentVersion))
@@ -162,6 +185,7 @@ class HttpApi(baseUrl: String, private val token: () -> String?) : Api {
             reason = json.text("reason"),
             complaint = Complaint.of(scam?.text("top")),
             reporters = scam?.optInt("reporters") ?: 0,
+            card = parseCard(json.optJSONObject("card")),
         )
     }
 

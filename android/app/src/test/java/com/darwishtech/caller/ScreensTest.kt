@@ -29,6 +29,7 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -217,8 +218,35 @@ class ScreensTest {
         val sent = IntentCompat.getParcelableExtra(IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!, Intent.EXTRA_STREAM, Uri::class.java)!!
         assertEquals(vCard("كريم عادل", app.store.card.visible("+201001234567"), app.store.photo!!), app.contentResolver.openInputStream(sent)!!.use { it.reader().readText() })
 
+        assertNull("nothing is sent before it is turned on", runBlocking { app.api.callCard() })
+        ui.onNodeWithContentDescription("صورتي وشغلي يظهروا وقت الرنة").performScrollTo()
+        shot("16-call-card-switch")
+        ui.onNodeWithContentDescription("صورتي وشغلي يظهروا وقت الرنة").performClick()
+        waitFor("شوف شكله وقت الرنة")
+        assertEquals("مدير المبيعات", runBlocking { app.api.callCard() }!!.job)
+        ui.onNodeWithText("شوف شكله وقت الرنة").performScrollTo().performClick()
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); card() != null }
+        shotCard("card-5-own")
+        ShadowLooper.idleMainLooper(9, TimeUnit.SECONDS)
+
+        // Hiding a detail on the card takes it off the ringing card too.
+        ui.onNodeWithText("عدّل البيانات").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("الوظيفة يظهر على الكارت").performScrollTo().performClick()
+        ui.onNodeWithText("احفظ الكارت").performScrollTo().performClick()
+        waitFor("ابعت الكارت كرسالة")
+        runBlocking { app.api.callCard() }!!.let { assertNull(it.job); assertEquals("شركة النور للتجارة", it.company) }
+
+        // Signing in on a new phone brings back what others still see.
         app.store.clear()
         assertNull("signing out takes the photo away", app.store.photo)
+        app.store.token = "demo"
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); app.store.photo != null }
+        assertEquals(mapOf(CardField.COMPANY to "شركة النور للتجارة"), app.store.card.values)
+
+        ui.onNodeWithContentDescription("صورتي وشغلي يظهروا وقت الرنة").performScrollTo().performClick()
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); runBlocking { app.api.callCard() } == null }
     }
 
     @Test fun `shows the caller card and takes it away when the ringing stops`() {
@@ -238,6 +266,8 @@ class ScreensTest {
         shotCard("card-2-person")
         app.previewCard(Caller(Kind.BUSINESS, "صيدلية النور", "طلبك جاهز، والمندوب قدام البيت"))
         shotCard("card-3-business")
+        app.previewCard(Caller(Kind.BUSINESS, "صيدلية النور", "طلبك جاهز، والمندوب قدام البيت", card = CallCard("توصيل لحد البيت", null, null)))
+        shotCard("card-3-business-job")
         app.previewCard(Caller(Kind.UNKNOWN))
         shotCard("card-4-unknown")
         ShadowLooper.idleMainLooper(9, TimeUnit.SECONDS)

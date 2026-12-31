@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +65,7 @@ import com.darwishtech.caller.CardGroup
 import com.darwishtech.caller.Me
 import com.darwishtech.caller.Phones
 import com.darwishtech.caller.cardText
+import com.darwishtech.caller.decodePhoto
 import com.darwishtech.caller.linkFor
 import com.darwishtech.caller.readPhoto
 import com.darwishtech.caller.vCard
@@ -135,6 +135,22 @@ private fun ColumnScope.CardView(model: AppModel, me: Me, onEdit: () -> Unit) {
     PrimaryButton("ابعت الكارت كرسالة") { context.shareText(cardText(name, details, model.country)) }
     QuietButton("ابعته كجهة اتصال", Modifier.fillMaxWidth()) { context.shareContact(vCard(name, details, model.photo)) }
     QuietButton("عدّل البيانات", Modifier.fillMaxWidth(), onClick = onEdit)
+    Panel {
+        CallCardSwitch(model)
+        if (me.callCard && model.canOverlay) QuietButton("شوف شكله وقت الرنة", Modifier.fillMaxWidth()) { model.previewCallCard() }
+    }
+}
+
+/** Showing the photo, job and company to strangers. It works together with showing the name, so it can only be turned on after it. */
+@Composable
+internal fun CallCardSwitch(model: AppModel) {
+    val me = model.me
+    val on = me?.callCard == true
+    val note = when {
+        me?.showNameOnCall == false -> "شغّل \"اسمي يظهر وأنا بتصل\" من الخصوصية الأول."
+        else -> "للي مش مسجلني عندهم. بيتحفظوا على السيرفر، وأي حد عنده التطبيق ورقمك ممكن يشوفهم."
+    }
+    SettingRow("صورتي وشغلي يظهروا وقت الرنة", note, on, me != null && !model.busy && (on || me.showNameOnCall)) { model.setCallCard(it) }
 }
 
 @Composable
@@ -156,7 +172,7 @@ private fun Editor(model: AppModel, me: Me, onDone: () -> Unit) {
         }
     }
 
-    Note("املا اللي يناسبك بس. الزرار اللي جنب كل بيان بيظهره على الكارت أو يخفيه. البيانات دي محفوظة على موبايلك، ولو سجلت خروج بتتمسح.")
+    Note("املا اللي يناسبك بس. الزرار اللي جنب كل بيان بيظهره على الكارت أو يخفيه. البيانات دي محفوظة على موبايلك، ولو سجلت خروج بتتمسح." + if (me.callCard) " صورتك ووظيفتك وشركتك محفوظين على السيرفر كمان، عشان بيظهروا وقت الرنة." else "")
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         photo?.let { Photo(it, Modifier.size(84.dp)) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
@@ -229,7 +245,7 @@ private fun Editor(model: AppModel, me: Me, onDone: () -> Unit) {
 
 @Composable
 private fun Photo(jpeg: ByteArray, modifier: Modifier) {
-    val picture = remember(jpeg) { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap() } ?: return
+    val picture = remember(jpeg) { decodePhoto(jpeg)?.asImageBitmap() } ?: return
     Image(picture, "صورتك", modifier.clip(CircleShape), contentScale = ContentScale.Crop)
 }
 

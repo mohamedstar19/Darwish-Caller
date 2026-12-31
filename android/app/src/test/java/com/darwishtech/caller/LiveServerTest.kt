@@ -2,6 +2,7 @@ package com.darwishtech.caller
 
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
@@ -36,6 +37,17 @@ class LiveServerTest {
 
         omar.api.sendCallReason(sara.api.me().phone, "بخصوص الشقة")
         assertEquals(Caller(Kind.PERSON, "عمر", "بخصوص الشقة"), sara.api.lookup(omarNumber, duringCall = true))
+
+        val photo = ByteArray(30_000) { it.toByte() }.also { listOf(0xFF, 0xD8, 0xFF).forEachIndexed { i, b -> it[i] = b.toByte() } }
+        omar.api.setCallCard(CallCard("مهندس", null, photo))
+        assertTrue(omar.api.me().callCard)
+        for (card in listOf(sara.api.lookup(omarNumber, duringCall = true).card!!, omar.api.callCard()!!)) {
+            assertEquals("مهندس", card.job)
+            assertArrayEquals(photo, card.photo)
+        }
+        assertEquals(null, sara.api.lookup(omarNumber, duringCall = false).card)
+        omar.api.setCallCard(null)
+        assertEquals(null, sara.api.lookup(omarNumber, duringCall = true).card)
 
         sara.api.report(omarNumber, Complaint.ADS)
         sara.api.withdrawReport(omarNumber)

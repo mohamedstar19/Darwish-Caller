@@ -3,8 +3,8 @@ import { api, useApi } from './api.ts';
 import { ACCOUNTS, ago, count, country, date } from './format.ts';
 import { Failure, Filters, Header, Pager, Search } from './ui.tsx';
 
-interface User { id: string; name: string | null; phone: string; country: string; plan: string; status: string; createdAt: string; lastSeenAt: string }
-const FILTERS = { all: 'الكل', paid: 'مشتركين', business: 'أنشطة موثقة', suspended: 'موقوفين' };
+interface User { id: string; name: string | null; phone: string; country: string; plan: string; status: string; createdAt: string; lastSeenAt: string; card: { job: string | null; company: string | null; photo: boolean; version: number } | null }
+const FILTERS = { all: 'الكل', paid: 'مشتركين', business: 'أنشطة موثقة', card: 'بيظهروا بصورة أو شغل', suspended: 'موقوفين' };
 const PLANS = { free: 'مجاني', paid: 'مشترك', business: 'نشاط موثق' };
 
 export function Users() {
@@ -19,10 +19,10 @@ export function Users() {
     return () => clearTimeout(timer);
   }, [text]);
 
-  const change = async (user: User, body: { status?: string; plan?: string }) => {
+  const act = async (user: User, path: string, options: { method: string; body?: object }) => {
     setBusy(user.id);
     try {
-      await api(`/users/${user.id}`, { method: 'PATCH', body });
+      await api(`/users/${user.id}${path}`, options);
       reload();
     } catch (e) {
       setError((e as Error).message);
@@ -30,6 +30,7 @@ export function Users() {
       setBusy(undefined);
     }
   };
+  const change = (user: User, body: { status?: string; plan?: string }) => act(user, '', { method: 'PATCH', body });
 
   return (
     <>
@@ -47,7 +48,15 @@ export function Users() {
               <tbody>
                 {data.users.map((u) => (
                   <tr key={u.id}>
-                    <th scope="row">{u.name ?? <span className="muted">لسه ما كتبش اسمه</span>}</th>
+                    <th scope="row">
+                      <div className="who">
+                        {u.card?.photo && <a href={`/admin/api/users/${u.id}/photo?v=${u.card.version}`} target="_blank" rel="noreferrer"><img src={`/admin/api/users/${u.id}/photo?v=${u.card.version}`} alt={`صورة ${u.name ?? u.phone}`} width={44} height={44} /></a>}
+                        <div>
+                          {u.name ?? <span className="muted">لسه ما كتبش اسمه</span>}
+                          {u.card && <small>{[u.card.job, u.card.company].filter(Boolean).join('، ')}</small>}
+                        </div>
+                      </div>
+                    </th>
                     <td><span dir="ltr">{u.phone}</span></td>
                     <td>{country(u.country)}</td>
                     <td>{date(u.createdAt)}</td>
@@ -62,6 +71,7 @@ export function Users() {
                       {u.status === 'active'
                         ? <button className="danger" disabled={busy === u.id} onClick={() => change(u, { status: 'suspended' })}>وقّفه</button>
                         : <button disabled={busy === u.id} onClick={() => change(u, { status: 'active' })}>رجّعه</button>}
+                      {u.card && <button disabled={busy === u.id} onClick={() => act(u, '/call-card', { method: 'DELETE' })} aria-label={`امسح صورة وشغل ${u.name ?? u.phone}`}>امسح الصورة والشغل</button>}
                     </td>
                   </tr>
                 ))}
