@@ -26,12 +26,15 @@ class CallerApp : Application() {
         scope.launch {
             if (withContext(Dispatchers.IO) { contacts.nameOf(number) } != null) return@launch
             card.show(number)
-            val caller = try {
-                api.lookup(number, duringCall = true)
-            } catch (_: ApiException) {
-                null
+            val caller = LookupService.during {
+                lookupWhileRinging(
+                    api, number,
+                    ringing = { card.isShowing(number) },
+                    beforeTry = { LookupService.start(this@CallerApp) },
+                    onFailure = { card.fail(number, it) },
+                )
             }
-            card.update(number, caller)
+            if (caller != null) card.update(number, caller)
             withContext(Dispatchers.IO) {
                 store.addCall(SeenCall(Phones.e164(number, store.country) ?: number, caller ?: Caller(Kind.UNKNOWN), System.currentTimeMillis()))
             }

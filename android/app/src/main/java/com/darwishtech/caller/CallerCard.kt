@@ -57,12 +57,17 @@ class CallerCard(private val app: CallerApp) {
         }
     }
 
-    /** [caller] is null when the server could not be reached. */
-    fun update(number: String, caller: Caller?) {
+    fun isShowing(number: String) = window != null && number == this.number
+
+    fun update(number: String, caller: Caller) = replace(number, Look.of(caller), caller)
+
+    fun fail(number: String, failure: Failure) = replace(number, Look.of(failure), null)
+
+    private fun replace(number: String, look: Look, caller: Caller?) {
         val frame = window ?: return
         if (number != this.number) return // A newer call has taken the card over.
         frame.removeAllViews()
-        frame.addView(build(Look.of(caller), caller))
+        frame.addView(build(look, caller))
     }
 
     fun close() {
@@ -92,11 +97,20 @@ class CallerCard(private val app: CallerApp) {
         BUSINESS("نشاط موثق", "#1034A6", true),
         SCAM("خطر عالي", "#B42318", true),
         UNKNOWN("مش مسجل عندك", "#DCE6E5", false),
-        OFFLINE("مفيش اتصال بالسيرفر", "#DCE6E5", false);
+        OFFLINE("مفيش اتصال بالسيرفر", "#DCE6E5", false),
+        SERVER("السيرفر فيه مشكلة", "#DCE6E5", false),
+        SIGNED_OUT("محتاج تسجّل دخول", "#DCE6E5", false),
+        LIMIT("وصلت لحد البحث", "#DCE6E5", false);
 
         companion object {
-            fun of(caller: Caller?) = when (caller?.kind) {
-                null -> OFFLINE
+            fun of(failure: Failure) = when (failure) {
+                Failure.OFFLINE -> OFFLINE
+                Failure.SERVER -> SERVER
+                Failure.SIGNED_OUT -> SIGNED_OUT
+                Failure.LIMIT -> LIMIT
+            }
+
+            fun of(caller: Caller) = when (caller.kind) {
                 Kind.PERSON -> PERSON
                 Kind.BUSINESS -> BUSINESS
                 Kind.SCAM -> SCAM
@@ -107,13 +121,16 @@ class CallerCard(private val app: CallerApp) {
 
     private fun build(look: Look, caller: Caller?): View {
         val foreground = if (look.dark) Color.WHITE else INK
-        val title = if (look == Look.LOADING) "بندوّر على الرقم" else (caller ?: Caller(Kind.UNKNOWN)).title
+        val title = caller?.title ?: if (look == Look.LOADING) "بندوّر على الرقم" else "مقدرناش نعرف مين"
         val note = when (look) {
             Look.PERSON -> if (caller?.card == null) "مش مسجل عندك. هو اللي كاتب اسمه بنفسه." else "مش مسجل عندك. هو اللي كاتب البيانات دي بنفسه."
             Look.BUSINESS -> "راجعنا النشاط ورقمه."
             Look.SCAM -> "عدد اللي بلغوا عنه: ${caller?.reporters}"
             Look.UNKNOWN -> "صاحب الرقم مش على التطبيق."
-            Look.LOADING, Look.OFFLINE -> null
+            Look.OFFLINE, Look.SERVER -> "بنحاول تاني طول ما الموبايل بيرن."
+            Look.SIGNED_OUT -> "افتح التطبيق وسجّل دخولك عشان الأسماء تظهر."
+            Look.LIMIT -> "جرّب تاني بعد شوية."
+            Look.LOADING -> null
         }
         val box = when {
             look == Look.SCAM -> caller?.complaint?.let { "أكتر بلاغ عنه" to it.warning }
