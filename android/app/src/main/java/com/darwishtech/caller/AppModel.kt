@@ -29,6 +29,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     var tab by mutableStateOf(Tab.HOME)
     var openNumber by mutableStateOf<String?>(null)
+    var protecting by mutableStateOf(false)
 
     var canScreen by mutableStateOf(false); private set
     var canOverlay by mutableStateOf(false); private set
@@ -38,6 +39,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var contacts by mutableStateOf<List<PhoneName>>(emptyList()); private set
     var myNames by mutableStateOf<MyNames?>(null); private set
     var blocked by mutableStateOf(store.blocked); private set
+    var rules by mutableStateOf(store.rules); private set
     var card by mutableStateOf(store.card); private set
     var photo by mutableStateOf(store.photo); private set
 
@@ -111,6 +113,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         calls = emptyList()
         myNames = null
         blocked = emptySet()
+        rules = Rules()
+        protecting = false
         card = Card()
         photo = null
         openNumber = null
@@ -205,6 +209,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val key = Phones.e164(phone, country) ?: phone
         store.blocked = if (on) store.blocked + key else store.blocked - key
         blocked = store.blocked
+    }
+
+    fun changeRules(new: Rules) {
+        store.rules = new
+        rules = new
     }
 
     fun isBlocked(phone: String) = (Phones.e164(phone, country) ?: phone) in blocked

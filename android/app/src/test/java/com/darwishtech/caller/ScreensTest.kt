@@ -320,6 +320,106 @@ class ScreensTest {
         assertEquals(Kind.PERSON, app.store.calls().single().caller.kind)
     }
 
+    /** What the system would be told about a call, as soon as the app knows. */
+    private fun blocks(number: String): Boolean {
+        val answer = app.onIncomingCall(number)
+        ui.waitUntil(10_000) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); answer.isCompleted }
+        return runBlocking { answer.await() }
+    }
+
+    private fun waitForCalls(count: Int) = ui.waitUntil(10_000) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); app.store.calls().size == count }
+
+    @Test fun `blocks only what the rules say`() {
+        app.store.token = "demo"
+        val scam = "+201000000005"
+        assertFalse(blocks(scam))
+        assertFalse(blocks(""))
+        waitForCalls(1) // A hidden number that rings leaves nothing worth keeping.
+
+        app.store.rules = Rules(scam = true, hidden = true, prefixes = setOf("0155", "+44"))
+        assertTrue(blocks(scam))
+        assertNull("no card for a blocked call", card())
+        assertTrue(blocks(""))
+        assertTrue(blocks("01551234567"))
+        assertTrue(blocks("+447911123456"))
+        assertFalse(blocks("+201000000002"))
+        waitForCalls(6)
+        assertEquals(listOf(false, true, true, true, true, false), app.store.calls().map { it.blocked })
+
+        // The system had already let it ring, so it is not recorded as blocked.
+        app.onIncomingCall(scam).complete(false)
+        waitForCalls(7)
+        assertFalse(app.store.calls().first().blocked)
+    }
+
+    @Test fun `never blocks someone from the address book by a rule`() {
+        app.store.token = "demo"
+        app.store.rules = Rules(scam = true, hidden = true, prefixes = setOf("010"))
+        shadowOf(app).grantPermissions(android.Manifest.permission.READ_CONTACTS)
+        val saved = org.robolectric.fakes.RoboCursor().apply { setColumnNames(listOf("display_name")); setResults(arrayOf(arrayOf("أمي"))) }
+        shadowOf(app.contentResolver).setCursor(saved)
+        assertFalse(blocks("+201000000005"))
+    }
+
+    @Test fun `understands the start of a number`() {
+        assertEquals("0155", Phones.prefix("٠١٥٥", "EG"))
+        assertEquals("+44", Phones.prefix("0044", "EG"))
+        listOf("01", "", "+", "+2", "+20", "abc", "01+5").forEach { assertNull(it, Phones.prefix(it, "EG")) }
+        assertTrue(Phones.startsWith("+201551234567", "0155", "EG"))
+        assertTrue(Phones.startsWith("01551234567", "0155", "EG"))
+        assertTrue(Phones.startsWith("+447911123456", "+44", "EG"))
+        assertFalse(Phones.startsWith("+441551234567", "0155", "EG"))
+        assertFalse(Phones.startsWith("+201001234567", "0155", "EG"))
+        assertFalse("a code abroad is not a start at home", Phones.startsWith("+447911123456", "447", "EG"))
+    }
+
+    @Test fun `keeps the calls from before the update`() {
+        app.deleteDatabase("old.db")
+        app.openOrCreateDatabase("old.db", 0, null).use { db ->
+            db.execSQL("CREATE TABLE calls (id INTEGER PRIMARY KEY, phone TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, reason TEXT, complaint TEXT, reporters INTEGER NOT NULL, time INTEGER NOT NULL)")
+            db.execSQL("INSERT INTO calls (phone, kind, name, reporters, time) VALUES ('+201000000002', 'PERSON', 'كريم', 0, 5)")
+            db.version = 1
+        }
+        Store(app, "old.db").use { store ->
+            assertEquals("كريم", store.calls().single().caller.name)
+            assertFalse(store.calls().single().blocked)
+        }
+    }
+
+    @Test fun `sets up blocking and tools`() {
+        shadowOf(app.getSystemService(RoleManager::class.java)).addHeldRole(RoleManager.ROLE_CALL_SCREENING)
+        signIn()
+        tap("يلا نبدأ")
+        waitFor("مين كلمك؟")
+        app.store.blocked = setOf("+201001234567")
+        app.store.addCall(SeenCall("", Caller(Kind.UNKNOWN), 1, blocked = true))
+        app.store.addCall(SeenCall("+201000000005", Caller(Kind.SCAM, complaint = Complaint.SCAM, reporters = 5), 1, blocked = true))
+        ui.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitFor("رقم مخفي")
+        shot("18-home-blocked")
+        tap("الحظر والأدوات")
+        ui.onNodeWithContentDescription("احظر اللي عليهم بلاغات").performClick()
+        ui.onNode(hasText("بداية الرقم") and hasSetTextAction()).performScrollTo().performTextInput("01")
+        ui.onNodeWithText("ضيف").performScrollTo().performClick()
+        waitFor("اكتب 3 أرقام على الأقل")
+        ui.onNode(hasText("بداية الرقم") and hasSetTextAction()).performTextReplacement("0155")
+        ui.onNodeWithText("ضيف").performScrollTo().performClick()
+        ui.waitForIdle()
+        assertEquals(Rules(scam = true, prefixes = setOf("0155")), app.store.rules)
+        shot("19-protect")
+        ui.onNodeWithContentDescription("شيل 0155").performScrollTo().performClick()
+        ui.waitForIdle()
+        assertTrue(app.store.rules.prefixes.isEmpty())
+        ui.onNodeWithText("رن عليا").performScrollTo()
+        shot("20-protect-end")
+        ui.onNodeWithText("رن عليا").performClick()
+        ui.waitForIdle()
+        assertEquals("المدير", shadowOf(app).nextStartedService.getStringExtra(FakeCallService.NAME))
+        ui.onNodeWithContentDescription("رجوع").performScrollTo().performClick()
+        waitFor("مين كلمك؟")
+    }
+
     @Test fun `deletes calls from the list`() {
         signIn()
         tap("يلا نبدأ")

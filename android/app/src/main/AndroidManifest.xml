@@ -4,6 +4,17 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- For the pretend call, which waits up to two minutes. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- To find the phone's speech engine, which says who is calling. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application
@@ -33,6 +44,13 @@
                 <action android:name="android.telecom.CallScreeningService" />
             </intent-filter>
         </service>
+        <service android:name=".FakeCallService" android:exported="false" android:foregroundServiceType="shortService" />
+        <activity
+            android:name=".FakeCallActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="" />
         <!-- Hands the card's contact file to the app the user shares it with. Nothing else is reachable. -->
         <provider
             android:name="androidx.core.content.FileProvider"

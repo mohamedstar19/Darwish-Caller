@@ -69,6 +69,11 @@ fun Main(model: AppModel) {
         NumberScreen(model, number)
         return
     }
+    if (model.protecting) {
+        BackHandler { model.protecting = false }
+        Protect(model)
+        return
+    }
     BackHandler(model.tab != Tab.HOME) { model.tab = Tab.HOME }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
@@ -107,8 +112,9 @@ private fun androidx.compose.foundation.layout.RowScope.TabButton(model: AppMode
 private fun Modifier.top(model: AppModel) = if (model.app.demo) this else statusBarsPadding()
 
 @Composable
-internal fun Page(model: AppModel, title: String, content: @Composable ColumnScope.() -> Unit) =
+internal fun Page(model: AppModel, title: String, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().top(model).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), Arrangement.spacedBy(18.dp)) {
+        if (onBack != null) Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), Alignment.CenterStart) { Icon(Icons.BACK, Ink, 26, "رجوع") }
         Headline(title)
         content()
     }
@@ -136,7 +142,10 @@ fun Home(model: AppModel) {
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxWidth().background(Faience).top(model).padding(20.dp), Arrangement.spacedBy(12.dp)) {
-            Headline("مين كلمك؟", size = 28)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Headline("مين كلمك؟", size = 28)
+                QuietButton("الحظر والأدوات") { model.protecting = true }
+            }
             Field(query, { query = it }, "دوّر برقم أو اسم", placeholder = "أحمد أو Ahmed", keyboard = KeyboardOptions(imeAction = ImeAction.Search), leading = { Icon(Icons.SEARCH) })
             if (query.isBlank()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Filter.entries.forEach { f -> Choice(f.label, f == filter) { filter = f } } }
@@ -191,7 +200,8 @@ fun Home(model: AppModel) {
 @Composable
 private fun CallRow(model: AppModel, call: SeenCall, deleting: Boolean) {
     val time = remember(call.time) { callTime(call.time) }
-    PersonRow(call.caller.title, Phones.pretty(call.phone, model.country), time, call.caller.kind, phone = true, onDelete = { model.deleteCalls(listOf(call)) }.takeIf { deleting }) { model.openNumber = call.phone }
+    val hidden = call.phone.isEmpty()
+    PersonRow(if (hidden) "رقم مخفي" else call.caller.title, if (hidden) "" else Phones.pretty(call.phone, model.country), if (call.blocked) "اتحظرت، $time" else time, call.caller.kind, phone = true, onDelete = { model.deleteCalls(listOf(call)) }.takeIf { deleting }) { if (!hidden) model.openNumber = call.phone }
 }
 
 private fun colors(kind: Kind) = when (kind) {
@@ -213,7 +223,7 @@ private fun PersonRow(name: String, detail: String, time: String, kind: Kind, ph
         }
         Column(Modifier.weight(1f)) {
             Text(name, color = if (kind == Kind.SCAM) Red else Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (phone) PhoneText(detail, size = 14, color = Muted) else Note(detail)
+            if (detail.isEmpty()) Unit else if (phone) PhoneText(detail, size = 14, color = Muted) else Note(detail)
         }
         if (onDelete != null) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onDelete), Alignment.Center) { Icon(Icons.TRASH, Red, 22, "امسح $name") }

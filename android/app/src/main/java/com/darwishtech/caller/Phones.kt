@@ -33,5 +33,19 @@ object Phones {
         return PhoneNumberUtils.formatNumber(local ?: full ?: number, country) ?: number
     }
 
+    /** The start of a number as typed by hand, or null when it would catch too much, such as everyone in the country. */
+    fun prefix(text: String, country: String): String? {
+        val typed = latinDigits(text).filter { it.isDigit() || it == '+' }
+        val prefix = if (typed.startsWith("00")) "+" + typed.drop(2) else typed
+        val home = countries.find { it.code == country }?.dial.orEmpty()
+        return prefix.takeIf { '+' !in it.drop(1) && if (it.startsWith("+")) it.length > 1 && !home.startsWith(it) else it.length >= 3 }
+    }
+
+    /** [prefix] is international with a plus, and otherwise written the way people dial at home. */
+    fun startsWith(number: String, prefix: String, country: String): Boolean {
+        if (prefix.startsWith("+")) return (e164(number, country) ?: number).startsWith(prefix)
+        return listOf(number, pretty(number, country)).any { !it.startsWith("+") && it.filter(Char::isDigit).startsWith(prefix) }
+    }
+
     fun latinDigits(text: String) = text.map { c -> if (c.isDigit()) Character.digit(c, 10).digitToChar() else c }.joinToString("")
 }
