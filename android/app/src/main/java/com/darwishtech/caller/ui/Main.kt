@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +91,7 @@ fun Main(model: AppModel) {
         HorizontalDivider(color = Line)
         Row(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(4.dp)) {
             TabButton(model, Tab.HOME, "المكالمات", Icons.PHONE)
-            TabButton(model, Tab.NAMES, "مسجلينك إيه", Icons.TAG)
+            TabButton(model, Tab.NAMES, "مسجلينك إيه", Icons.TAG, model.me?.waitingRequests ?: 0)
             TabButton(model, Tab.CARD, "كارتي", Icons.CARD)
             TabButton(model, Tab.PRIVACY, "الخصوصية", Icons.SHIELD)
         }
@@ -95,14 +99,17 @@ fun Main(model: AppModel) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.TabButton(model: AppModel, tab: Tab, label: String, icon: String) {
+private fun androidx.compose.foundation.layout.RowScope.TabButton(model: AppModel, tab: Tab, label: String, icon: String, waiting: Int = 0) {
     val on = model.tab == tab
     Column(
         Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Pale else Color.Transparent)
             .selectable(on, role = Role.Tab) { model.error = null; model.tab = tab }.padding(vertical = 8.dp),
         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
     ) {
-        Icon(icon, if (on) Ink else Muted, 22)
+        Box {
+            Icon(icon, if (on) Ink else Muted, 22)
+            if (waiting > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-3).dp).size(10.dp).background(Red, CircleShape).semantics { contentDescription = "فيه طلبات مستنياك: $waiting" })
+        }
         Text(label, color = if (on) Ink else Muted, fontSize = 12.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -258,12 +265,13 @@ fun NumberScreen(model: AppModel, phone: String) {
                 Kind.PERSON -> "كتب اسمه بنفسه، ورقمه متأكد."
                 Kind.BUSINESS -> "نشاط موثق."
                 Kind.SCAM -> listOfNotNull(caller?.complaint?.warning, "عدد اللي بلغوا: ${caller?.reporters}").joinToString(". ")
-                Kind.UNKNOWN -> if (saved != null) "مسجل عندك على الموبايل." else if (caller != null) "صاحب الرقم مش على التطبيق." else null
+                Kind.UNKNOWN -> if (saved != null) "مسجل عندك على الموبايل." else if (caller != null) "الرقم مش على التطبيق، أو صاحبه مخفي اسمه." else null
             }
             about?.let { Note(it, color = front) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp), Arrangement.spacedBy(18.dp)) {
             ErrorLine(model)
+            if (kind == Kind.UNKNOWN && saved == null && caller != null) AskWho(model, phone)
             Panel {
                 Subhead("اتصل بيه")
                 Field(reason, { reason = it.take(80) }, "سبب المكالمة (اختياري)", placeholder = "بخصوص الشقة", keyboard = KeyboardOptions(imeAction = ImeAction.Done))
@@ -330,6 +338,8 @@ fun Names(model: AppModel) {
         }
         Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
             ErrorLine(model)
+            Requests(model)
+            Views(model)
             Subhead("ادعي أصحابك")
             Note("أول ما يدخلوا ويوافقوا، الاسم يظهر لك هنا لوحده.")
             PrimaryButton("ابعت دعوة") { context.shareText("جرّب تطبيق مين؟ بيعرّفك مين بيتصل بيك، والناس مسجلينك عندهم إيه.") }

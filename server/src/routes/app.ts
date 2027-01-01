@@ -11,7 +11,7 @@ import { canRegister, parsePhone, type Phone } from '../phone.ts';
 interface User {
   id: string; phone: string; phone_hash: Buffer; country: string; display_name: string | null;
   plan: string; status: string; show_name_on_call: boolean; searchable: boolean; share_names: boolean;
-  has_call_card: boolean;
+  has_call_card: boolean; show_views: boolean; waiting_requests: number;
 }
 interface CallCard { job: string | null; company: string | null; photo: string | null }
 declare module 'fastify' {
@@ -23,7 +23,11 @@ const REOPEN_AFTER = 5;
 /** Uploads hold this lock shared and removals hold it exclusively, so a removed number cannot be re-added midway. */
 const NAMES_LOCK = 7101;
 
-const HAS_CALL_CARD = 'EXISTS (SELECT 1 FROM call_cards k WHERE k.user_id = u.id) AS has_call_card';
+/** Requests from suspended people and confirmed scammers are never shown. */
+const REAL_REQUEST = `f.status = 'active' AND f.display_name IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM report_cases c WHERE c.phone = f.phone AND c.status = 'scam')`;
+const USER_EXTRAS = `EXISTS (SELECT 1 FROM call_cards k WHERE k.user_id = u.id) AS has_call_card,
+  (SELECT count(*)::int FROM name_requests q JOIN users f ON f.id = q.from_id WHERE q.to_id = u.id AND q.status = 'pending' AND ${REAL_REQUEST}) AS waiting_requests`;
 /** Base64 of a file that starts like a JPEG, up to 64 KB: the other phone fetches it while it is ringing. */
 const PHOTO = { type: 'string', maxLength: 87_384, pattern: '^/9j/(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$' };
 /** Postgres breaks base64 into lines. */
@@ -55,7 +59,7 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
     const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
     if (!token) throw new ApiError(401, 'login_required', 'سجّل دخولك الأول.');
     const { rows } = await db.query<User>(
-      `SELECT u.*, ${HAS_CALL_CARD} FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+      `SELECT u.*, ${USER_EXTRAS} FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
       [hashToken(token)],
     );
     const user = rows[0];
@@ -126,6 +130,7 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
     const profile = (u: User) => ({
       phone: u.phone, country: u.country, displayName: u.display_name, plan: u.plan,
       showNameOnCall: u.show_name_on_call, searchable: u.searchable, shareNames: u.share_names, callCard: u.has_call_card,
+      showViews: u.show_views, waitingRequests: u.waiting_requests,
     });
 
     secure.post('/auth/logout', async (request, reply) => {
@@ -145,7 +150,7 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
         if (displayName !== undefined && !name) throw new ApiError(400, 'name_invalid', 'اكتب اسم صحيح.');
         const { rows } = await db.query<User>(
           `UPDATE users u SET display_name = coalesce($2, display_name), show_name_on_call = coalesce($3, show_name_on_call),
-             searchable = coalesce($4, searchable) WHERE id = $1 RETURNING u.*, ${HAS_CALL_CARD}`,
+             searchable = coalesce($4, searchable) WHERE id = $1 RETURNING u.*, ${USER_EXTRAS}`,
           [request.user.id, name, showNameOnCall ?? null, searchable ?? null],
         );
         return profile(rows[0]!);
@@ -192,11 +197,18 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
     secure.get('/me/export', { config: { rateLimit: { max: 5, timeWindow: '1 day', keyGenerator: (r: FastifyRequest) => r.user.id, hook: 'preHandler' } } }, async (request) => {
       const names = await db.query<{ name_enc: Buffer; updated_at: Date }>('SELECT name_enc, updated_at FROM shared_names WHERE owner_id = $1', [request.user.id]);
       const reports = await db.query('SELECT phone, reason, created_at AS "createdAt" FROM reports WHERE reporter_id = $1 ORDER BY id', [request.user.id]);
+      const views = await db.query(
+        `SELECT u.phone, v.viewed_at AS "viewedAt" FROM profile_views v JOIN users u ON u.id = v.viewed_id WHERE v.viewer_id = $1 ORDER BY v.viewed_at`, [request.user.id]);
+      // Only the accepted ones: a list of the rest would tell who uses the app.
+      const requests = await db.query(
+        `SELECT u.phone, q.created_at AS "createdAt" FROM name_requests q JOIN users u ON u.id = q.to_id WHERE q.from_id = $1 AND q.status = 'accepted' ORDER BY q.created_at`, [request.user.id]);
       return {
         profile: profile(request.user),
         callCard: await callCard(request.user.id),
         sharedNames: names.rows.map((r) => ({ name: decrypt(config.namesKey, r.name_enc), updatedAt: r.updated_at })),
         reports: reports.rows,
+        viewedNumbers: views.rows,
+        acceptedRequests: requests.rows,
       };
     });
 
@@ -285,11 +297,22 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
               FROM report_cases c JOIN reports p ON p.phone = c.phone WHERE c.phone = $1 AND c.status = 'scam' GROUP BY c.phone) AS scam
            FROM (SELECT 1) one
            LEFT JOIN users u ON u.phone = $1 AND u.status = 'active'
-             AND (u.plan = 'business' OR CASE WHEN $2 = 'call' THEN u.show_name_on_call ELSE u.searchable END)
-           LEFT JOIN call_cards k ON $2 = 'call' AND k.user_id = u.id
+             AND (u.plan = 'business' OR CASE WHEN $2 = 'call' THEN u.show_name_on_call ELSE u.searchable END
+               OR EXISTS (SELECT 1 FROM name_requests q WHERE q.from_id = $4 AND q.to_id = u.id AND q.status = 'accepted'))
+           LEFT JOIN call_cards k ON $2 = 'call' AND k.user_id = u.id AND (u.show_name_on_call OR u.plan = 'business')
            LEFT JOIN call_reasons r ON $2 = 'call' AND r.caller_id = u.id AND r.callee_hash = $3 AND r.expires_at > now()`,
-          [phone.e164, request.query.context, request.user.phone_hash],
+          [phone.e164, request.query.context, request.user.phone_hash, request.user.id],
         );
+        if (request.query.context === 'search' && request.user.show_views) {
+          // Reads the viewer's choice again, so that turning it off midway leaves nothing behind.
+          await db.query(
+            `INSERT INTO profile_views (viewer_id, viewed_id)
+             SELECT me.id, u.id FROM users me JOIN users u ON u.phone = $2 AND u.status = 'active' AND u.show_views AND u.id <> me.id
+             WHERE me.id = $1 AND me.show_views FOR SHARE OF me, u
+             ON CONFLICT (viewer_id, viewed_id) DO UPDATE SET viewed_at = now()`,
+            [request.user.id, phone.e164],
+          );
+        }
         const row = rows[0]!;
         const kind = row.scam ? 'scam' : !row.name ? 'unknown' : row.plan === 'business' ? 'business' : 'person';
         return { kind, name: row.scam ? null : row.name, reason: row.scam ? null : row.reason, scam: row.scam, card: row.scam || !row.name ? null : row.card };
@@ -309,6 +332,76 @@ export async function appRoutes(app: FastifyInstance, { db, config, codes }: { d
            ON CONFLICT (caller_id, callee_hash) DO UPDATE SET reason = excluded.reason, expires_at = excluded.expires_at`,
           [request.user.id, phoneHash(phone.e164), reason],
         );
+        return reply.code(204).send();
+      },
+    );
+
+    // ---- Who looked at my number. Works both ways: those who hide do not see others either. ----
+    secure.put<{ Body: { enabled: boolean; consentVersion?: string } }>(
+      '/me/views',
+      { schema: body(['enabled'], { enabled: { type: 'boolean' }, consentVersion: str(40) }) },
+      async (request) => {
+        const { enabled, consentVersion } = request.body;
+        if (enabled && !consentVersion) throw new ApiError(400, 'consent_missing', 'لازم نسخة نص الموافقة.');
+        await transaction(db, async (tx) => {
+          await tx.query(
+            'UPDATE users SET show_views = $2, views_consent_at = CASE WHEN $2 THEN now() END, views_consent_version = $3 WHERE id = $1',
+            [request.user.id, enabled, enabled ? consentVersion : null],
+          );
+          if (!enabled) await tx.query('DELETE FROM profile_views WHERE viewer_id = $1 OR viewed_id = $1', [request.user.id]);
+        });
+        return { showViews: enabled };
+      },
+    );
+
+    secure.get('/me/views', async (request) => {
+      if (!request.user.show_views) return { views: [] };
+      const { rows } = await db.query(
+        `SELECT u.display_name AS name, v.viewed_at AS "viewedAt" FROM profile_views v JOIN users u ON u.id = v.viewer_id
+         WHERE v.viewed_id = $1 AND u.status = 'active' AND u.show_views AND u.display_name IS NOT NULL AND v.viewed_at > now() - interval '30 days'
+         ORDER BY v.viewed_at DESC LIMIT 100`,
+        [request.user.id],
+      );
+      return { views: rows };
+    });
+
+    // ---- Asking a number to say who it is ----
+    /** The answer is always the same, so it cannot be used to find out who has the app or who refused. */
+    secure.post<{ Body: { phone: string } }>(
+      '/requests',
+      { schema: body(['phone'], { phone: str(40) }), config: { rateLimit: { max: 10, timeWindow: '1 day', keyGenerator: (r: FastifyRequest) => r.user.id, hook: 'preHandler' } } },
+      async (request, reply) => {
+        const phone = readPhone(request.body.phone, request.user.country);
+        if (phone.e164 === request.user.phone) throw new ApiError(400, 'request_self', 'ده رقمك إنت.');
+        if (!request.user.display_name) throw new ApiError(400, 'name_missing', 'اكتب اسمك الأول، عشان يعرف مين بيسأل.');
+        await db.query(
+          `INSERT INTO name_requests (from_id, to_id) SELECT $1, id FROM users WHERE phone = $2 AND status = 'active'
+           ON CONFLICT (from_id, to_id) DO UPDATE SET created_at = now() WHERE name_requests.status = 'pending'`,
+          [request.user.id, phone.e164],
+        );
+        return reply.code(204).send();
+      },
+    );
+
+    secure.get('/requests', async (request) => {
+      const { rows } = await db.query(
+        `SELECT q.id, f.display_name AS name, f.phone, q.status = 'accepted' AS accepted FROM name_requests q JOIN users f ON f.id = q.from_id
+         WHERE q.to_id = $1 AND q.status <> 'refused' AND ${REAL_REQUEST} ORDER BY q.status = 'accepted', q.created_at DESC LIMIT 100`,
+        [request.user.id],
+      );
+      return { requests: rows };
+    });
+
+    /** An acceptance can be taken back later the same way. */
+    secure.put<{ Params: { id: string }; Body: { accept: boolean } }>(
+      '/requests/:id',
+      { schema: { ...body(['accept'], { accept: { type: 'boolean' } }), params: { type: 'object', properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } } } } },
+      async (request, reply) => {
+        const { rowCount } = await db.query(
+          `UPDATE name_requests SET status = $3 WHERE id::text = $1 AND to_id = $2 AND status <> 'refused'`,
+          [request.params.id, request.user.id, request.body.accept ? 'accepted' : 'refused'],
+        );
+        if (!rowCount) throw new ApiError(404, 'request_gone', 'الطلب ده مبقاش موجود.');
         return reply.code(204).send();
       },
     );

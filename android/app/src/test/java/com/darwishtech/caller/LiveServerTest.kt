@@ -53,6 +53,18 @@ class LiveServerTest {
         sara.api.withdrawReport(omarNumber)
         assertTrue(sara.api.export().contains("سارة"))
 
+        assertEquals(emptyList<ProfileView>(), omar.api.views())
+        listOf(sara, omar).forEach { it.api.setShowViews(true, VIEWS_CONSENT_VERSION) }
+        sara.api.lookup(omarNumber, duringCall = false)
+        omar.api.views().single().let { assertEquals("سارة", it.name); assertTrue(Math.abs(it.time - System.currentTimeMillis()) < 60_000) }
+
+        omar.api.update(searchable = false)
+        sara.api.requestName(omarNumber)
+        assertEquals(1, omar.api.me().waitingRequests)
+        omar.api.answerRequest(omar.api.requests().single().id, true)
+        assertTrue(omar.api.requests().single().accepted)
+        assertEquals("عمر", sara.api.lookup(omarNumber, duringCall = false).name)
+
         sara.api.setSharing(false, CONSENT_VERSION)
         assertEquals(0, omar.api.myNames().total)
 

@@ -112,7 +112,7 @@ class CallerCard(private val app: CallerApp) {
             Look.PERSON -> if (caller?.card == null) "مش مسجل عندك. هو اللي كاتب اسمه بنفسه." else "مش مسجل عندك. هو اللي كاتب البيانات دي بنفسه."
             Look.BUSINESS -> "راجعنا النشاط ورقمه."
             Look.SCAM -> "عدد اللي بلغوا عنه: ${caller?.reporters}"
-            Look.UNKNOWN -> "صاحب الرقم مش على التطبيق."
+            Look.UNKNOWN -> "الرقم مش على التطبيق، أو صاحبه مخفي اسمه."
             Look.LOADING, Look.OFFLINE -> null
         }
         val box = when {

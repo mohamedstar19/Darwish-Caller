@@ -386,6 +386,38 @@ class ScreensTest {
         }
     }
 
+    @Test fun `answers requests and shows who looked`() {
+        signIn()
+        tap("يلا نبدأ")
+        waitFor("مين كلمك؟")
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); ui.onAllNodes(androidx.compose.ui.test.hasContentDescription("فيه طلبات مستنياك: 1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        tap("مسجلينك إيه")
+        waitFor("مثال: سارة")
+        ui.onNodeWithText("وافق").performScrollTo()
+        shot("21-requests")
+        ui.onNodeWithText("وافق").performClick()
+        waitFor("وافقت يشوفوا اسمك")
+        assertTrue(runBlocking { app.api.requests() }.single().accepted)
+        ui.onNodeWithText("ارجع في كلامك").performScrollTo().performClick()
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); runBlocking { app.api.requests() }.isEmpty() }
+
+        waitFor("إنت دلوقتي خفي")
+        assertFalse(runBlocking { app.api.me() }.showViews)
+        ui.onNodeWithContentDescription("مين شاف بروفايلي").performScrollTo().performClick()
+        waitFor("مثال: كريم")
+        ui.onNodeWithText("مثال: كريم").performScrollTo()
+        shot("22-views")
+        assertTrue(runBlocking { app.api.me() }.showViews)
+
+        tap("المكالمات")
+        ui.onNode(hasText("دوّر برقم أو اسم") and hasSetTextAction()).performTextInput("01000000008")
+        tap("اعرف مين صاحب الرقم")
+        waitFor("عايز تعرف ده مين؟")
+        shot("23-ask-who")
+        ui.onNodeWithText("ابعت طلب تعارف").performScrollTo().performClick()
+        waitFor("طلبك اتبعت")
+    }
+
     @Test fun `sets up blocking and tools`() {
         shadowOf(app.getSystemService(RoleManager::class.java)).addHeldRole(RoleManager.ROLE_CALL_SCREENING)
         signIn()

@@ -1,6 +1,7 @@
 package com.darwishtech.caller
 
 import java.io.IOException
+import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,10 @@ data class Me(
     val shareNames: Boolean,
     /** Whether the photo, job and company show next to the name when calling. */
     val callCard: Boolean = false,
+    /** Whether others see that I opened their number, and I see who opened mine. */
+    val showViews: Boolean = false,
+    /** People waiting for me to say who I am. */
+    val waitingRequests: Int = 0,
 )
 
 /** What a caller chose to show next to their name. [photo] is a JPEG. */
@@ -61,6 +66,8 @@ data class Caller(
 data class NameGroup(val name: String, val count: Int)
 data class MyNames(val total: Int, val names: List<NameGroup>)
 data class PhoneName(val phone: String, val name: String)
+data class ProfileView(val name: String, val time: Long)
+data class NameRequest(val id: String, val name: String, val phone: String, val accepted: Boolean)
 
 /** [status] is 0 when the server could not be reached. The message is ready to show. */
 class ApiException(val status: Int, message: String) : Exception(message)
@@ -82,6 +89,12 @@ interface Api {
     suspend fun sendCallReason(phone: String, reason: String)
     suspend fun report(phone: String, complaint: Complaint)
     suspend fun withdrawReport(phone: String)
+    suspend fun setShowViews(enabled: Boolean, consentVersion: String)
+    suspend fun views(): List<ProfileView>
+    /** Succeeds the same way whether or not the number has the app. */
+    suspend fun requestName(phone: String)
+    suspend fun requests(): List<NameRequest>
+    suspend fun answerRequest(id: String, accept: Boolean)
     suspend fun export(): String
     suspend fun logout()
     suspend fun deleteAccount()
@@ -133,6 +146,8 @@ class HttpApi(baseUrl: String, private val token: () -> String?) : Api {
             searchable = it.getBoolean("searchable"),
             shareNames = it.getBoolean("shareNames"),
             callCard = it.getBoolean("callCard"),
+            showViews = it.optBoolean("showViews"),
+            waitingRequests = it.optInt("waitingRequests"),
         )
     }
 
@@ -199,6 +214,28 @@ class HttpApi(baseUrl: String, private val token: () -> String?) : Api {
 
     override suspend fun withdrawReport(phone: String) {
         send("DELETE", listOf("reports", phone))
+    }
+
+    override suspend fun setShowViews(enabled: Boolean, consentVersion: String) {
+        send("PUT", listOf("me", "views"), JSONObject().put("enabled", enabled).put("consentVersion", consentVersion))
+    }
+
+    override suspend fun views(): List<ProfileView> {
+        val list = JSONObject(send("GET", listOf("me", "views"))).getJSONArray("views")
+        return List(list.length()) { i -> list.getJSONObject(i).let { ProfileView(it.getString("name"), Instant.parse(it.getString("viewedAt")).toEpochMilli()) } }
+    }
+
+    override suspend fun requestName(phone: String) {
+        send("POST", listOf("requests"), JSONObject().put("phone", phone))
+    }
+
+    override suspend fun requests(): List<NameRequest> {
+        val list = JSONObject(send("GET", listOf("requests"))).getJSONArray("requests")
+        return List(list.length()) { i -> list.getJSONObject(i).let { NameRequest(it.getString("id"), it.getString("name"), it.getString("phone"), it.getBoolean("accepted")) } }
+    }
+
+    override suspend fun answerRequest(id: String, accept: Boolean) {
+        send("PUT", listOf("requests", id), JSONObject().put("accept", accept))
     }
 
     override suspend fun export() = send("GET", listOf("me", "export"))

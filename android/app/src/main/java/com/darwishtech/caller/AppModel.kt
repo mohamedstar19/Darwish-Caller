@@ -17,6 +17,9 @@ enum class Tab { HOME, NAMES, CARD, PRIVACY }
 /** Changes whenever the sharing text shown to the user changes, so each consent can be tied to its wording. */
 const val CONSENT_VERSION = "2026-12"
 
+/** The same for the text about who opened whose number. */
+const val VIEWS_CONSENT_VERSION = "2027-01"
+
 class AppModel(application: Application) : AndroidViewModel(application) {
     val app = application as CallerApp
     private val store = app.store
@@ -38,6 +41,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var calls by mutableStateOf<List<SeenCall>>(emptyList()); private set
     var contacts by mutableStateOf<List<PhoneName>>(emptyList()); private set
     var myNames by mutableStateOf<MyNames?>(null); private set
+    var views by mutableStateOf<List<ProfileView>>(emptyList()); private set
+    var requests by mutableStateOf<List<NameRequest>>(emptyList()); private set
     var blocked by mutableStateOf(store.blocked); private set
     var rules by mutableStateOf(store.rules); private set
     var card by mutableStateOf(store.card); private set
@@ -112,6 +117,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         me = null
         calls = emptyList()
         myNames = null
+        views = emptyList()
+        requests = emptyList()
         blocked = emptySet()
         rules = Rules()
         protecting = false
@@ -198,7 +205,25 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Names and numbers ----
-    fun loadMyNames() = fetch { myNames = app.api.myNames() }
+    fun loadMyNames() = fetch {
+        myNames = app.api.myNames()
+        requests = app.api.requests()
+        views = app.api.views()
+    }
+
+    fun setShowViews(on: Boolean) = work {
+        app.api.setShowViews(on, VIEWS_CONSENT_VERSION)
+        me = me?.copy(showViews = on)
+        views = app.api.views()
+    }
+
+    fun requestName(phone: String, onDone: () -> Unit) = work { app.api.requestName(phone); onDone() }
+
+    fun answerRequest(request: NameRequest, accept: Boolean) = work {
+        app.api.answerRequest(request.id, accept)
+        requests = app.api.requests()
+        me = me?.copy(waitingRequests = requests.count { !it.accepted })
+    }
 
     fun lookup(phone: String, onResult: (Caller) -> Unit) = fetch { onResult(app.api.lookup(phone, duringCall = false)) }
 
