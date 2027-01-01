@@ -168,6 +168,7 @@ object Icons {
     const val SHIELD = "M12 3l8 3v6c0 4.5-3.4 7.7-8 9-4.6-1.3-8-4.5-8-9V6z"
     const val SEARCH = "M4.500 11a6.5 6.5 0 1 0 13 0 6.5 6.5 0 1 0-13 0M16 16l4.5 4.5"
     const val BACK = "M9 5l7 7-7 7"
+    const val TRASH = "M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10.500 11v5M13.5 11v5"
     const val WARNING = "M12 4l9 16H3zM12 10v4M12 17v.1"
 }
 

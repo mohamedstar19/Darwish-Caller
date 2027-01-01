@@ -7,7 +7,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import androidx.core.content.edit
 import java.io.File
 
-data class SeenCall(val phone: String, val caller: Caller, val time: Long)
+/** [id] is the row on the phone, and 0 until it is saved. */
+data class SeenCall(val phone: String, val caller: Caller, val time: Long, val id: Long = 0)
 
 /** Everything the app keeps on the phone. */
 class Store(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) {
@@ -62,13 +63,24 @@ class Store(context: Context) : SQLiteOpenHelper(context, "calls.db", null, 1) {
     }
 
     fun calls(): List<SeenCall> =
-        readableDatabase.rawQuery("SELECT phone, kind, name, reason, complaint, reporters, time FROM calls ORDER BY id DESC", null).use { c ->
+        readableDatabase.rawQuery("SELECT phone, kind, name, reason, complaint, reporters, time, id FROM calls ORDER BY id DESC", null).use { c ->
             buildList {
                 while (c.moveToNext()) {
-                    add(SeenCall(c.getString(0), Caller(Kind.valueOf(c.getString(1)), c.getString(2), c.getString(3), Complaint.of(c.getString(4)), c.getInt(5)), c.getLong(6)))
+                    add(SeenCall(c.getString(0), Caller(Kind.valueOf(c.getString(1)), c.getString(2), c.getString(3), Complaint.of(c.getString(4)), c.getInt(5)), c.getLong(6), c.getLong(7)))
                 }
             }
         }
+
+    fun deleteCalls(ids: Collection<Long>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ids.forEach { db.delete("calls", "id = ?", arrayOf(it.toString())) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     fun clear() {
         prefs.edit(commit = true) { clear() }

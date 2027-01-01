@@ -304,6 +304,48 @@ class ScreensTest {
         assertEquals(null, card())
     }
 
+    @Test fun `asks again when the phone had no network at first`() {
+        app.store.token = "demo"
+        val working = app.api
+        var asked = 0
+        app.api = object : Api by working {
+            override suspend fun lookup(phone: String, duringCall: Boolean): Caller {
+                if (asked++ == 0) throw ApiException(0, "")
+                return working.lookup(phone, duringCall)
+            }
+        }
+        app.onIncomingCall("+201000000002")
+        ui.waitUntil(10_000) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); app.store.calls().isNotEmpty() }
+        assertEquals(2, asked)
+        assertEquals(Kind.PERSON, app.store.calls().single().caller.kind)
+    }
+
+    @Test fun `deletes calls from the list`() {
+        signIn()
+        tap("يلا نبدأ")
+        waitFor("مين كلمك؟")
+        listOf("+201000000002" to Kind.PERSON, "+201000000005" to Kind.SCAM, "+201000000008" to Kind.UNKNOWN).forEach { (phone, kind) -> app.store.addCall(SeenCall(phone, Caller(kind, if (kind == Kind.PERSON) "اسم تجريبي" else null), 1)) }
+        ui.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitFor("اسم تجريبي")
+        tap("امسح من القايمة")
+        shot("17-delete-calls")
+        ui.onNodeWithContentDescription("امسح اسم تجريبي").performClick()
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); app.store.calls().size == 2 }
+        assertEquals(0, ui.onAllNodesWithText("اسم تجريبي").fetchSemanticsNodes().size)
+
+        // With a filter on, only what is showing goes.
+        tap("نصب وإزعاج")
+        tap("امسح كل دول")
+        tap("سيبهم")
+        ui.waitForIdle()
+        assertEquals(2, app.store.calls().size)
+        tap("امسح كل دول")
+        tap("امسح")
+        ui.waitUntil(5_000) { ShadowLooper.runUiThreadTasks(); app.store.calls().size == 1 }
+        assertEquals("+201000000008", app.store.calls().single().phone)
+    }
+
     @Test fun `writes home numbers the local way`() {
         assertEquals("010 01234567", Phones.pretty("+201001234567", "EG"))
         assertEquals("+966 50 123 4567", Phones.pretty("+966501234567", "EG"))

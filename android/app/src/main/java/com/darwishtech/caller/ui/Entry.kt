@@ -178,7 +178,7 @@ fun CallerIdSteps(model: AppModel) {
         PermissionRow(Icons.PHONE, "هوية المتصل", "التطبيق يعرف لما رقم غريب يتصل. تطبيق المكالمات بتاعك زي ما هو.", model.canScreen) {
             role.launch(context.getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
         }
-        PermissionRow(Icons.CARD, "كارت فوق المكالمة", "كارت صغير باسم المتصل يظهر وقت الرنة. هتفتح لك صفحة، اختار منها \"مين؟\" واسمح له.", model.canOverlay) {
+        PermissionRow(Icons.CARD, "كارت فوق المكالمة", "كارت صغير باسم المتصل يظهر وقت الرنة. هتفتح لك صفحة، اختار منها Meen واسمح له.", model.canOverlay) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)))
         }
     }

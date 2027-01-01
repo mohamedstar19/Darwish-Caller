@@ -185,6 +185,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) { write(text) }
     }
 
+    // ---- Calls ----
+    /** Only from the list on this phone. Blocks and reports stay. */
+    fun deleteCalls(gone: List<SeenCall>) {
+        val ids = gone.map { it.id }.toSet()
+        calls = calls.filterNot { it.id in ids }
+        viewModelScope.launch(Dispatchers.IO) { store.deleteCalls(ids) }
+    }
+
     // ---- Names and numbers ----
     fun loadMyNames() = fetch { myNames = app.api.myNames() }
 

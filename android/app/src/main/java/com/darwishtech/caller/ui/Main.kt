@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,6 +120,8 @@ private enum class Filter(val label: String) { ALL("الكل"), STRANGERS("مع�
 fun Home(model: AppModel) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
     val number = Phones.latinDigits(query).takeIf { q -> q.count(Char::isDigit) >= 7 && q.all { it.isDigit() || it in "+ -()" } }
     val found = remember(query, model.contacts) {
         if (query.isBlank() || number != null) emptyList() else model.contacts.asSequence().filter { NameMatch.matches(it.name, query) }.distinctBy { it.phone.filter(Char::isDigit) }.take(50).toList()
@@ -162,16 +165,33 @@ fun Home(model: AppModel) {
                 calls.isEmpty() -> item {
                     Note(if (model.calls.isEmpty()) "لسه محدش غريب كلمك. أول ما رقم مش مسجل عندك يتصل، هتلاقيه هنا." else "مفيش مكالمات من النوع ده.", Modifier.padding(24.dp))
                 }
-                else -> items(calls) { c -> CallRow(model, c) }
+                else -> {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
+                            TextButton({ deleting = !deleting }) { Text(if (deleting) "تمام" else "امسح من القايمة", color = Deep) }
+                            if (deleting) TextButton({ confirming = true }) { Text(if (filter == Filter.ALL) "امسح الكل" else "امسح كل دول", color = Red) }
+                        }
+                        HorizontalDivider(color = Line)
+                    }
+                    items(calls, key = { it.id }) { c -> CallRow(model, c, deleting) }
+                }
             }
         }
     }
+    if (confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text("تمسح ${if (calls.size == 1) "المكالمة دي" else "المكالمات دي"} من القايمة؟", fontFamily = Alexandria, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 32.sp) },
+        text = { Text("هتتمسح من التطبيق بس. سجل المكالمات بتاع الموبايل والأرقام اللي حظرتها زي ما هم.") },
+        confirmButton = { TextButton({ model.deleteCalls(calls); confirming = false; deleting = false }) { Text("امسح", color = Red) } },
+        dismissButton = { TextButton({ confirming = false }) { Text("سيبهم", color = Muted) } },
+        containerColor = Color.White, titleContentColor = Ink, textContentColor = Ink,
+    )
 }
 
 @Composable
-private fun CallRow(model: AppModel, call: SeenCall) {
+private fun CallRow(model: AppModel, call: SeenCall, deleting: Boolean) {
     val time = remember(call.time) { callTime(call.time) }
-    PersonRow(call.caller.title, Phones.pretty(call.phone, model.country), time, call.caller.kind, phone = true) { model.openNumber = call.phone }
+    PersonRow(call.caller.title, Phones.pretty(call.phone, model.country), time, call.caller.kind, phone = true, onDelete = { model.deleteCalls(listOf(call)) }.takeIf { deleting }) { model.openNumber = call.phone }
 }
 
 private fun colors(kind: Kind) = when (kind) {
@@ -182,7 +202,7 @@ private fun colors(kind: Kind) = when (kind) {
 }
 
 @Composable
-private fun PersonRow(name: String, detail: String, time: String, kind: Kind, phone: Boolean, onClick: () -> Unit) {
+private fun PersonRow(name: String, detail: String, time: String, kind: Kind, phone: Boolean, onDelete: (() -> Unit)? = null, onClick: () -> Unit) {
     val (back, front) = colors(kind)
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).background(back, RoundedCornerShape(14.dp)), Alignment.Center) {
@@ -195,7 +215,9 @@ private fun PersonRow(name: String, detail: String, time: String, kind: Kind, ph
             Text(name, color = if (kind == Kind.SCAM) Red else Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (phone) PhoneText(detail, size = 14, color = Muted) else Note(detail)
         }
-        if (time.isNotEmpty()) Text(time, color = Muted, fontSize = 13.sp)
+        if (onDelete != null) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onDelete), Alignment.Center) { Icon(Icons.TRASH, Red, 22, "امسح $name") }
+        } else if (time.isNotEmpty()) Text(time, color = Muted, fontSize = 13.sp)
     }
     HorizontalDivider(color = Line)
 }

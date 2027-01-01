@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 const NAME = 'مين؟';
 /** The app version on offer, same as versionName in the Android build. Its file must be in downloads/ on the server
  * before this goes live. While it is empty the page says the app is coming, with no button. */
-const APP_VERSION = '0.2.1';
+const APP_VERSION = '0.2.2';
 const GET_APP = APP_VERSION
   ? `<div class="get"><a class="button" href="/download/meen-${APP_VERSION}.apk" download>نزّل التطبيق</a><p>النسخة <bdi dir="ltr">${APP_VERSION}</bdi> لأندرويد 10 وطالع. لو موبايلك سألك، اسمح للمتصفح يثبّت تطبيقات.</p></div>`
   : '<p class="soon">قريبًا على أندرويد 10 وطالع</p>';
